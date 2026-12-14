@@ -1,0 +1,456 @@
+<?xml version="1.0" encoding="utf-8"?>
+<OpenIOC xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" id="48674057-aca6-4ce0-a5db-19fea783f934" last-modified="2026-12-14T11:00:00Z" published-date="2026-12-14T11:00:00Z" xmlns="http://openioc.org/schemas/OpenIOC_1.1">
+  <metadata>
+    <short_description>DFIR HUNT ARTEX AI Agent - Linux</short_description>
+    <description>ARTEX hunting IOC for Linux, tuned v2.0: behavior groups anchored on the exploited service (web or DB process / identity), known-legit noise excluded. alinma DFIR, 14 Dec 2026.</description>
+    <keywords>ARTEX hunting DFIR</keywords>
+    <authored_by>alinma DFIR Team</authored_by>
+    <authored_date>2026-12-14T11:00:00Z</authored_date>
+    <links><link rel="platform">linux</link></links>
+  </metadata>
+  <criteria>
+    <Indicator id="f3565f3e-4d32-490d-a3ad-49b8dd248f54" operator="OR">
+      <Indicator id="7be0038f-b4ff-4f76-827e-7ce67f210c31" operator="AND">
+        <IndicatorItem id="da6f62f0-a592-44cf-93a3-e6da8e4f4699" condition="matches" preserve-case="false" negate="false">
+          <Context document="dnsLookupEvent" search="dnsLookupEvent/hostname" type="event" />
+          <Content type="string">(?i)(^|\.)webhook\.site$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="14579dd1-f10d-49ed-9583-29d9391ede04" operator="AND">
+        <IndicatorItem id="98d63024-8c8e-421d-9e40-e2c1867bf11a" condition="is" preserve-case="false" negate="false">
+          <Context document="ipv4NetworkEvent" search="ipv4NetworkEvent/remoteIP" type="event" />
+          <Content type="string">45.197.4.9</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="aa0bbeb3-942f-4e34-8f92-9036e6532c97" operator="AND">
+        <IndicatorItem id="005bf6f5-6f80-41f8-8b23-afb86aa4bb36" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(webhook\.site|45\.197\.4\.9\b|150\.230\.51\.152\b)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="11163773-0a59-4d01-b298-a8b845055e32" operator="AND">
+        <IndicatorItem id="af6cc77b-1793-4c7f-ac97-84d4d843705c" condition="is" preserve-case="false" negate="false">
+          <Context document="ipv4NetworkEvent" search="ipv4NetworkEvent/remoteIP" type="event" />
+          <Content type="string">150.230.51.152</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="961f3ed8-00c4-4f21-9565-1e0db19ea71f" operator="AND">
+        <IndicatorItem id="2cd9921b-73f9-460c-b471-298935f6dad4" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(artex-enrich/|norma/\d|mozilla/5\.0 \(artex\))</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="250e5bd1-d301-4262-90a7-f3de0de1dd16" operator="AND">
+        <IndicatorItem id="3a40d701-2973-4902-a0e3-d3d27206341a" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">(?i)(/artx5v/|/artex[_-][^/]*/|/artex-probe-[^/]*$)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="42b1267e-aeb5-4c4d-98e0-c8c827e60071" operator="AND">
+        <IndicatorItem id="5317bd0f-fda4-45e8-8c22-f2860dae9e5b" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(/artx5v/|artex-probe-|artexprobe|artex-enrich|\bartex\b|\bartx[_-][a-z0-9]|\bartx5v\b)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="0504a4c9-0fbd-4e48-907c-6b2a3ee2e11b" operator="AND">
+        <IndicatorItem id="07a389cc-f9d8-4a8a-8124-f0eac938d70f" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">(?i)^(artex|artx)[a-z0-9_.-]*$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="e6e3309f-f641-47f9-a30d-00313068b045" operator="AND">
+        <IndicatorItem id="6affbf33-1908-4451-ac9e-58f236b685ea" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">^(useradd|adduser|usermod|passwd|chpasswd)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="90fea359-d180-4847-aedf-ac401b305b4f" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)\b(artex|artexprobe)\b</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="571d5e9b-8634-4028-b57c-8e476338cbf9" operator="AND">
+        <IndicatorItem id="2fa30a77-3a20-4642-8a37-adc1f6edef8a" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(artex|artexprobe)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="9bf95608-48ee-405b-af39-5107f81a7f4f" operator="AND">
+        <IndicatorItem id="8fe241ec-01cd-46d5-a048-1e8bdfcbbe29" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">^python[0-9.]*$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="2539e1d0-94c7-45aa-b57b-22c748f65864" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">skills/[\w.-]+\.py\s+['"]?\{</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="9c1b62df-e572-4413-8df4-ade8dd2e60bb" operator="AND">
+        <IndicatorItem id="a3fad49d-7382-4fb2-9466-958c08bc4753" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">^(nuclei|naabu|httpx|katana|subfinder|dnsx|ffuf|gobuster|feroxbuster|dirsearch|nikto|sqlmap|hydra|medusa|ncrack|fscan|kscan|gogo|zmap|chisel|frpc|frps|ligolo|ligolo-ng|gost|msfconsole|msfvenom|meterpreter)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="7caf3a89-efe7-4550-9ce5-6d2af6bbe9c1" operator="AND">
+        <IndicatorItem id="85e70fe8-908d-4950-9380-67d5ed890b50" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">^python[0-9.]*$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="60774bee-98ea-448e-9f33-c03d274ca0f6" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(sqlmap\.py|dirsearch\.py|secretsdump\.py|getuserspns\.py|wmiexec\.py|smbexec\.py|psexec\.py|ntlmrelayx\.py|\bimpacket\b)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="71beb5be-5cf2-4b7c-82e2-5e3e86b6a737" operator="AND">
+        <IndicatorItem id="1890bdf1-6722-411a-9bf0-caa5ff7b7c86" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processPath" type="event" />
+          <Content type="string">^/(tmp|var/tmp|dev/shm|run/shm)/</Content>
+        </IndicatorItem>
+        <IndicatorItem id="3dfe401e-14e2-4a97-88f7-df73ce1ab3c5" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss|mysql|redis|mongodb|mongod|elasticsearch)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="01c1af70-db7c-4430-8414-7ecdfc77eab6" operator="AND">
+        <IndicatorItem id="9df08093-01d0-4559-9d88-c69b3c092069" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss|mysql|redis|mongodb|mongod|elasticsearch)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="055c568c-7220-4194-b7e3-e161e3caf314" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)((curl|wget)\s.*\|\s*(ba|da|z)?sh\b|(curl|wget)\s.*(-o|-O)\s*/(tmp|dev/shm|var/tmp)/|chmod\s+\+?[0-7]*x\s+/(tmp|dev/shm|var/tmp)/)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="46d1c0fa-c34f-4ac7-b02a-a0386ab06e65" operator="AND">
+        <IndicatorItem id="fe0edd41-1f95-4c2b-86b8-fa2c8b985362" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/parentProcess" type="event" />
+          <Content type="string">^(httpd|apache2|nginx|php-fpm[0-9.]*|php-cgi[0-9.]*|php[0-9.]*|lighttpd)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="98c34684-fa1d-4859-bbd1-daf123bc2f02" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">^(sh|bash|dash|zsh|ksh|python[0-9.]*|perl|ruby|curl|wget|nc|ncat|netcat|socat|id|whoami|uname|hostname|ifconfig|netstat|ss|base64|crontab|ssh|scp|nuclei|naabu|httpx|ffuf)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="00bdcfc7-6cbe-4191-82bb-1dd89bad4547" condition="matches" preserve-case="false" negate="true">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(sendmail|postdrop|/usr/sbin/exim|msmtp|ssmtp|/cgi-bin/|logrotate)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="558e7d6b-3b07-4453-9db2-b972dee73df9" operator="AND">
+        <IndicatorItem id="48376362-402c-413a-bdd9-d9bf3725ee50" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="062946d8-992c-48a2-a92a-07763de922bb" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">^(python[0-9.]*|perl|curl|wget|nc|ncat|socat|id|whoami|uname|crontab|ssh|scp|base64|nuclei|naabu|httpx|ffuf|nmap|chisel|frpc|gost)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="e0b0d81f-315a-4368-8ed1-acf99bf81ce3" condition="matches" preserve-case="false" negate="true">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(sendmail|postdrop|/usr/sbin/exim|msmtp|ssmtp|/cgi-bin/|logrotate|/usr/lib/php/sessionclean|wp-cron|artisan\s+schedule)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="189194b1-1b6b-4296-b829-d63410e87e23" operator="AND">
+        <IndicatorItem id="3a61bc18-5520-481c-a95a-4f4bff3bd896" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">(?i)^/(var/www|srv/www|srv/http|usr/share/nginx|opt/[^/]+/webapps|var/lib/tomcat[0-9]*/webapps|usr/local/apache2/htdocs)/.*\.(php[0-9]?|phtml|phar|jsp|jspx|cgi|pl|py|sh)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="b6303768-9a7b-485e-8cb2-dea6c6ec3d30" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/process" type="event" />
+          <Content type="string">^(httpd|apache2|nginx|php-fpm[0-9.]*|php[0-9.]*|php-cgi[0-9.]*|java)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="d8f236bd-279a-40e8-9187-5fce646f73fe" condition="matches" preserve-case="false" negate="true">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">(?i)/(cache|caches|tmp|templates_c|compiled|storage/framework/views|var/cache|wp-content/(cache|upgrade|uploads/cache)|work/catalina)/</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="9fbef5c8-8a5e-4a19-9a26-b9129dc73e3e" operator="AND">
+        <IndicatorItem id="55544a3f-cc20-4ae1-ade0-8e9503ba512f" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fileName" type="event" />
+          <Content type="string">(?i)^([a-z]\d{1,2}|[a-z0-9]{1,2}|[a-f0-9]{16,32})\.(php[0-9]?|phtml|jsp|jspx)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="6326eb1c-670e-4079-941f-8c73ba5407d9" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">(?i)^/(var/www|srv/www|srv/http|usr/share/nginx|opt/[^/]+/webapps|var/lib/tomcat[0-9]*/webapps)/</Content>
+        </IndicatorItem>
+        <IndicatorItem id="b99cef15-ba25-4835-bdf9-21ec7c556569" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/process" type="event" />
+          <Content type="string">^(httpd|apache2|nginx|php-fpm[0-9.]*|php[0-9.]*|php-cgi[0-9.]*|java|sh|bash|dash|curl|wget|python[0-9.]*|perl|base64)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="69cbd445-7a1a-4fbd-8748-9b9b88d971ad" condition="matches" preserve-case="false" negate="true">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">(?i)/(cache|caches|tmp|templates_c|compiled|storage/framework/views|var/cache|wp-content/(cache|upgrade|uploads/cache)|work/catalina)/</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="238f27e0-fd21-46dd-a769-49631fcf6644" operator="AND">
+        <IndicatorItem id="d1b7bb26-1b6b-4bfa-93a1-703af05841c3" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">(?i)^/(tmp|var/tmp|dev/shm|run/shm)/[^/]*\.(sh|py|pl|elf|bin|so|php[0-9]?|jsp|out)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="c9b941ad-0ba8-42c8-b3e2-b74c9c566681" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/process" type="event" />
+          <Content type="string">^(httpd|apache2|nginx|php-fpm[0-9.]*|php[0-9.]*|php-cgi[0-9.]*|lighttpd)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="8f3461d1-1ee8-40d9-9d0a-0d3785cffec3" operator="AND">
+        <IndicatorItem id="bed41a21-a2c2-4d8b-b803-a8d7d4009803" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">^/(usr/local/bin|usr/local/sbin|usr/bin|usr/sbin|bin|sbin|etc)/</Content>
+        </IndicatorItem>
+        <IndicatorItem id="cdf577ec-0b73-4289-b06a-23b9fcb78810" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/process" type="event" />
+          <Content type="string">^(httpd|apache2|nginx|php-fpm[0-9.]*|php[0-9.]*|php-cgi[0-9.]*|lighttpd)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="4a899869-6051-4a56-ace9-ba731691275d" condition="matches" preserve-case="false" negate="true">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">^/etc/(nginx|apache2|httpd|php)/.*\.(pid|lock)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="b23449fd-81b1-49ab-9464-4b1360017967" operator="AND">
+        <IndicatorItem id="599f091a-122c-4074-9045-a4e699427db1" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(/dev/tcp/\S+/\d+|/dev/udp/\S+/\d+|bash\s+-i\s*&gt;&amp;|sh\s+-i\s*&gt;&amp;|nc(at)?\s.*-e\s+/bin/|mkfifo\s+/tmp/.*\bnc\b|socat\s.*exec:|pty\.spawn\(|python[0-9.]*\s+-c.*socket\.socket|perl\s+-e.*socket|php\s+-r.*fsockopen|ruby\s+-rsocket)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="6dcf5a70-38d4-41d8-9445-b93a9c8d4f99" operator="AND">
+        <IndicatorItem id="d0af0f3c-1452-4f67-86fd-e22401eff2da" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/parentProcess" type="event" />
+          <Content type="string">^(mysqld|mariadbd|postgres|postmaster|redis-server|mongod)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="02154144-1983-4a31-9353-1ea656e10bc7" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">^(sh|bash|dash|python[0-9.]*|perl|curl|wget|nc|ncat|socat|id|whoami|uname|base64|crontab)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="af42f0ec-b867-4855-b295-aa96d862c932" condition="matches" preserve-case="false" negate="true">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(archive_command|pg_wal|pg_xlog|wal-g|pgbackrest|barman|test\s+!\s+-f|restore_command)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="ad29373b-d38e-4c92-bf82-dcb05227a72d" operator="AND">
+        <IndicatorItem id="d4932346-a5d1-4b36-a4cd-c55b27e68102" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(mysql|redis|mongodb|mongod|elasticsearch)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="aec081b3-b536-4f32-a84c-9fb22467bb0d" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">^(python[0-9.]*|perl|curl|wget|nc|ncat|socat|whoami|id|base64)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="c7b3169f-5975-45bc-a3de-b11da2c21bff" operator="AND">
+        <IndicatorItem id="fba20b02-9f81-46cc-9d63-be4546e8fa76" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(config\s+set\s+(dir|dbfilename)|slaveof\s+\S+\s+\d|replicaof\s+\S+\s+\d|module\s+load\s+/(tmp|dev/shm|var/tmp))</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="f1c24f99-fc38-4b62-8404-91a5fb56d769" operator="AND">
+        <IndicatorItem id="86b58ea0-1b6c-41a7-9ae9-761fe47bb5a7" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="1f5f4d76-09d6-4c94-bd4c-4eaf7c335dde" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">^(id|whoami|uname|hostname|ifconfig|netstat|ss|w|who|last|getent|arp|route)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="502e0333-c883-478d-bbf4-665544064eeb" operator="AND">
+        <IndicatorItem id="6342ee50-6a1b-4022-8108-b115a193d5c8" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss|mysql|redis|mongodb|mongod|elasticsearch)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="6da6295a-d0c7-42da-bb51-6e388abd7b1c" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">^(find|grep|egrep|locate|rg)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="a5243d7e-fed0-4b4b-a5f3-eee4ff5347e3" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(\.env\b|id_rsa|id_ecdsa|id_ed25519|\.pem\b|\.kdbx|credentials|password|passwd|secret|api[_-]?key|wp-config|\.git-credentials|\.pgpass|\.my\.cnf)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="98340475-ad2a-4394-9bc6-5c7e19ebcd0f" operator="AND">
+        <IndicatorItem id="feff3314-271f-4ef1-b087-65c1acb89bf5" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss|mysql|redis|mongodb|mongod|elasticsearch)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="012b7bc9-c70f-4d1a-87b6-47a92d5e091a" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(\bnc(at)?\s+.*-[a-z]*z[a-z]*\s|/dev/tcp/[^/]+/\$|for\s+\w+\s+in\s+.*\{1\.\.\d+\}|nmap\s)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="ea95d30e-d173-44c1-a7e1-254d633f2def" operator="AND">
+        <IndicatorItem id="6bdaf099-6156-432f-ab0c-89870c4fc7a3" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss|mysql|redis|mongodb|mongod|elasticsearch)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="da8b66b3-2397-4de7-96de-3557334b9597" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(/etc/shadow|/etc/gshadow|\.aws/credentials|\.azure/|\.kube/config|\.git-credentials|\bid_(rsa|ecdsa|ed25519|dsa)\b|\.pgpass|\.my\.cnf|\.netrc|\.docker/config\.json|\.bash_history|\.mysql_history|/proc/\d+/environ|(cat|less|more|head|tail|base64|strings|cp|curl)\s+\S*(\.env|wp-config\.php|appsettings[^ ]*\.json|web\.config)\b)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="851c9719-8b92-4f42-a871-c24d6595ff74" operator="AND">
+        <IndicatorItem id="5ecadba8-3ab8-4cf3-b623-a60f8d1af713" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss|mysql|redis|mongodb|mongod|elasticsearch)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="27f1a1b0-fd00-4bce-8b4e-e6210313bbe8" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(169\.254\.169\.254|metadata\.google\.internal|100\.100\.100\.200|/metadata/identity/oauth2/token|/opc/v[12]/)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="c12e9f98-e0df-4e2e-a140-7b9c97f88eeb" operator="AND">
+        <IndicatorItem id="3a27d2d4-6be1-4476-a9dc-06536d51c299" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(mimipenguin|lazagne|gcore\s+(-o\s+\S+\s+)?\d+|gdb\s+.*-p\s+\d+.*(dump|generate-core)|/proc/\d+/mem\b|\bunshadow\s|swap_digger)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="fe0fdefc-43c4-46a5-9251-cb7c34f301b0" operator="AND">
+        <IndicatorItem id="63f9bb7f-c746-403f-9b20-b04b88375aa2" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">^(/etc/cron\.(d|hourly|daily|weekly|monthly)/|/etc/crontab$|/var/spool/cron/|/etc/systemd/system/|/usr/lib/systemd/system/|/etc/rc\.local$|/etc/profile\.d/|.*/\.ssh/authorized_keys2?$|.*/\.bashrc$)</Content>
+        </IndicatorItem>
+        <IndicatorItem id="482e5dd1-b47e-41b2-8f4d-2e00148f8590" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss|mysql|redis|mongodb|mongod|elasticsearch)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="a169d6a8-edeb-47fb-b2e5-0806eca2eafa" operator="AND">
+        <IndicatorItem id="aef2139a-9019-453e-a12e-00e80f8ac275" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">^/etc/ld\.so\.preload$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="4d5554fc-8767-42e1-a016-6d3ce82b1a6f" condition="matches" preserve-case="false" negate="true">
+          <Context document="fileWriteEvent" search="fileWriteEvent/process" type="event" />
+          <Content type="string">^(dpkg|rpm|yum|dnf|apt|apt-get)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="5c8a280e-d207-4547-b445-8dcd91cafff3" operator="AND">
+        <IndicatorItem id="d573108e-3f2f-44f2-ba60-6292259d7d9a" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">^(useradd|adduser|usermod|gpasswd|chpasswd)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="b6a2d6c3-bf68-4c9b-b745-85fc04f84ba9" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/parentProcess" type="event" />
+          <Content type="string">^(python[0-9.]*|perl|php[0-9.]*|php-fpm[0-9.]*|java|node|ruby|nc|ncat|socat|httpd|apache2|nginx|mysqld|postgres|redis-server)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="7b638072-a43e-4489-98de-d1cee432db0e" operator="AND">
+        <IndicatorItem id="22772cc9-648d-4ae0-9551-4b5461f2c90a" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(chmod\s+([ug]?\+s|[2467][0-7]{3})\s|setcap\s.*cap_setuid|&gt;&gt;?\s*/etc/sudoers|/etc/sudoers\.d/\S+.*nopasswd)</Content>
+        </IndicatorItem>
+        <IndicatorItem id="da2a6718-ecdf-4ad5-bb0e-89749b52e7b0" condition="matches" preserve-case="false" negate="true">
+          <Context document="processEvent" search="processEvent/parentProcess" type="event" />
+          <Content type="string">^(dpkg|rpm|yum|dnf|apt|apt-get|make|install|puppet|chef-client|ansible.*|salt-minion|cloud-init)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="27f2d9bd-829e-4474-bc31-1e880ce510e4" operator="AND">
+        <IndicatorItem id="b6de4ba5-c4a3-45a6-ad59-92008b7ac092" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">^(systemctl|service|update-rc\.d|chkconfig)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="212a1121-0262-4231-9c26-260ac36b8610" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss|mysql|redis|mongodb|mongod)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="8dbda6cc-a148-4b5e-94c4-88c4af0c1ccd" operator="AND">
+        <IndicatorItem id="cf798e15-542b-4b92-867f-7e2b54a60b5e" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(hydra\s.*ssh|medusa\s.*ssh|ncrack\s.*ssh|crackmapexec|netexec|\bnxc\s)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="5ef2b0ee-29ff-40cc-9184-e4840da470c3" operator="AND">
+        <IndicatorItem id="25e1da79-2d7d-4a26-86ea-ce5a0d4acdb1" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss|mysql|redis|mongodb|mongod|elasticsearch)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="12106468-07ec-4577-ba26-c5e268f74400" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(sshpass\s|\bssh\s|\bscp\s.*@)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="f8a2cb6a-6e71-4ddf-a8e1-5d9be01725cc" operator="AND">
+        <IndicatorItem id="46f3afd7-7330-4f29-bb76-4a0f38b7ca7d" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="5dd183ba-3c73-4cf5-bb54-fb7ddaa5d8d2" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)^(mysql|mariadb|psql|redis-cli|mongo|mongosh|sqlcmd)\s.*(-h\s*\S+|--host|mongodb://)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="9b563f24-b292-4a65-be3b-290e6d947ab9" operator="AND">
+        <IndicatorItem id="2f48a304-e858-4e3c-8a3b-cf35a3caf510" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(\bngrok\s+(http|tcp|tls|start)|\.trycloudflare\.com|cloudflared\s+tunnel\s+--url|serveo\.net|\.loca\.lt|localhost\.run|pipedream\.net|requestbin|interact\.sh|\.oast\.(pro|live|site|online|fun|me)|burpcollaborator\.net|dnslog\.cn|transfer\.sh)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="f076a646-ff22-405c-872b-eada53ac4bed" operator="AND">
+        <IndicatorItem id="074382b9-22dd-45ce-8702-e4feeecd1cb2" condition="matches" preserve-case="false" negate="false">
+          <Context document="dnsLookupEvent" search="dnsLookupEvent/hostname" type="event" />
+          <Content type="string">(?i)(\.ngrok(-free)?\.(io|app|dev)|\.trycloudflare\.com|\.serveo\.net|\.loca\.lt|\.localhost\.run|pipedream\.net|requestbin\.|\.interact\.sh|\.oast\.(pro|live|site|online|fun|me)|burpcollaborator\.net|\.dnslog\.cn|transfer\.sh)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="8b060967-ca31-42bf-b9c9-7287d46ea905" operator="AND">
+        <IndicatorItem id="fc1d335d-7475-424c-931f-d66ad916c74d" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(chisel\s+(server|client)|\bfrp[cs]\s|gost\s.*-L|ligolo|microsocks|\b3proxy\b|ncat\s.*--proxy|iptables\s.*-j\s+dnat)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="b62249a0-1a32-4e51-abf4-3d0a479f0ffc" operator="AND">
+        <IndicatorItem id="897bb5f7-d580-4160-87fd-5c27953c02c0" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss|mysql|redis|mongodb|mongod|elasticsearch)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="eb7b588b-b956-4474-a243-19969116e87f" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(ssh\s.*\s-[a-z]*[DRL]\s*\d|socat\s.*tcp-listen)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="38a71888-4727-4dc1-95e1-fd00510520f2" operator="AND">
+        <IndicatorItem id="060d3110-7434-40ad-b628-56ac2438269b" condition="matches" preserve-case="false" negate="false">
+          <Context document="dnsLookupEvent" search="dnsLookupEvent/hostname" type="event" />
+          <Content type="string">(?i)^(api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|api\.deepseek\.com|openrouter\.ai|api\.mistral\.ai|api\.groq\.com|api\.together\.xyz|api\.x\.ai)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="72a57420-05df-4935-8e42-3fa718194288" condition="matches" preserve-case="false" negate="false">
+          <Context document="dnsLookupEvent" search="dnsLookupEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss|mysql|redis|mongodb|mongod|elasticsearch)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="e82d9924-b203-44b3-a924-c6388a8ddee5" operator="AND">
+        <IndicatorItem id="13076721-db46-4fe6-9c40-217d6339d291" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss|mysql|redis|mongodb|mongod|elasticsearch)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="17745088-d48b-4047-87f8-48f68b57e316" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(curl\s.*(\s-T\s|--upload-file|-d\s*@|--data-binary\s*@|\s-F\s.*=@)|wget\s.*--post-file)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="b2de8ea2-01f2-4d42-8e7c-0377110a6f66" operator="AND">
+        <IndicatorItem id="cf1a54c9-7289-4c9a-b8d8-090e7c2f8165" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="6233e7cb-ac08-47fa-b56c-ec27d8020d23" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(mysqldump|pg_dump|pg_dumpall|mongodump|mongoexport|redis-cli\s.*--rdb|elasticdump|\btar\s+-?c[a-z]*f\s|\bzip\s+-r|\b7z\s+a\s)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="f498a5c6-adf9-476b-99f0-ca922e128c08" operator="AND">
+        <IndicatorItem id="d104fe87-bda4-4d9e-8b4e-a815ba310e43" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(auditctl\s+-(e\s*0|D)\b|systemctl\s+(stop|disable|mask)\s+(auditd|xagt)\b|service\s+(auditd|xagt)\s+stop|pkill\s.*\b(auditd|xagt)\b|kill\s.*\$\(pidof\s+(auditd|xagt)\))</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="2f27c78d-2227-4cd1-98c3-cfa9fcc17054" operator="AND">
+        <IndicatorItem id="0ad411d0-b1a9-441f-883d-7e4a77f9f08b" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">^(www-data|apache|nginx|httpd|tomcat[0-9]*|jetty|wildfly|jboss|mysql|redis|mongodb|mongod|elasticsearch)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="18ddacae-7159-4d8c-a0ef-2abf08953e07" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(unset\s+histfile|histfile=/dev/null|histsize=0|history\s+-c|\.bash_history|shred\s|truncate\s+-s\s*0|&gt;\s*/var/log/|setenforce\s+0|iptables\s+-F|ufw\s+disable)</Content>
+        </IndicatorItem>
+      </Indicator>
+    </Indicator>
+  </criteria>
+  <parameters />
+</OpenIOC>

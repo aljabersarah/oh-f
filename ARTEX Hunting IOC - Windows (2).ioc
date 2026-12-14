@@ -1,0 +1,456 @@
+<?xml version="1.0" encoding="utf-8"?>
+<OpenIOC xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" id="7326342a-dfcc-43db-881e-966b7e6fcd93" last-modified="2026-12-14T11:00:00Z" published-date="2026-12-14T11:00:00Z" xmlns="http://openioc.org/schemas/OpenIOC_1.1">
+  <metadata>
+    <short_description>DFIR HUNT ARTEX AI Agent - Windows</short_description>
+    <description>ARTEX hunting IOC for Windows, tuned v2.0: behavior groups anchored on the exploited service (web or DB process / identity), known-legit noise excluded. alinma DFIR, 14 Dec 2026.</description>
+    <keywords>ARTEX hunting DFIR</keywords>
+    <authored_by>alinma DFIR Team</authored_by>
+    <authored_date>2026-12-14T11:00:00Z</authored_date>
+    <links><link rel="platform">windows</link></links>
+  </metadata>
+  <criteria>
+    <Indicator id="f35cac1c-d852-41de-ab1d-3589a8503331" operator="OR">
+      <Indicator id="e9d1bb49-ec55-4cde-8481-59234f74686c" operator="AND">
+        <IndicatorItem id="b1044dc5-6a41-4811-b57a-b5bb7bcfa89a" condition="matches" preserve-case="false" negate="false">
+          <Context document="dnsLookupEvent" search="dnsLookupEvent/hostname" type="event" />
+          <Content type="string">(?i)(^|\.)webhook\.site$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="20c09f1e-96f7-472e-9167-dbf3be2fd851" condition="matches" preserve-case="false" negate="true">
+          <Context document="dnsLookupEvent" search="dnsLookupEvent/process" type="event" />
+          <Content type="string">(?i)^(chrome|msedge|firefox|iexplore|opera|brave)\.exe$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="f220bf83-6a13-411e-8809-3831a2dcae53" operator="AND">
+        <IndicatorItem id="0286dc9a-4afe-437f-91f0-8b8805b64ef9" condition="contains" preserve-case="false" negate="false">
+          <Context document="urlMonitorEvent" search="urlMonitorEvent/requestUrl" type="event" />
+          <Content type="string">webhook.site</Content>
+        </IndicatorItem>
+        <IndicatorItem id="76bc484a-2ee7-49eb-853e-0db248d8bf58" condition="matches" preserve-case="false" negate="true">
+          <Context document="urlMonitorEvent" search="urlMonitorEvent/process" type="event" />
+          <Content type="string">(?i)^(chrome|msedge|firefox|iexplore|opera|brave)\.exe$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="60683042-bff8-42b9-a69c-46f904cdee0c" operator="AND">
+        <IndicatorItem id="5aae17ae-fb7a-4637-a979-7381cbfa34cc" condition="contains" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">webhook.site</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="b7519df9-d659-48c5-9808-bb7f7c74abb0" operator="AND">
+        <IndicatorItem id="78fbe53d-a566-45db-b6ea-2df8dd4798f8" condition="matches" preserve-case="false" negate="false">
+          <Context document="urlMonitorEvent" search="urlMonitorEvent/userAgent" type="event" />
+          <Content type="string">(?i)(artex-enrich/|norma/\d|mozilla/5\.0 \(artex\))</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="4cbc0127-3434-42d0-a1c1-53d7fe4d0f8d" operator="AND">
+        <IndicatorItem id="b5869e31-4689-419c-a769-c04f430b41bd" condition="is" preserve-case="false" negate="false">
+          <Context document="ipv4NetworkEvent" search="ipv4NetworkEvent/remoteIP" type="event" />
+          <Content type="string">45.197.4.9</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="f385ff31-ab3c-4830-b569-0417aed1a9b7" operator="AND">
+        <IndicatorItem id="8c8a7bf6-de9a-4139-a48a-43a5c63f4dd1" condition="is" preserve-case="false" negate="false">
+          <Context document="ipv4NetworkEvent" search="ipv4NetworkEvent/remoteIP" type="event" />
+          <Content type="string">150.230.51.152</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="0587eff5-3c38-40ca-8456-650f20a104f9" operator="AND">
+        <IndicatorItem id="d44f0d37-256b-4fd8-8a11-e64bf1d14a53" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">(?i)^[a-z]:\\programdata\\artx5v\\</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="d24f5110-d97d-4f3d-a903-2d0e7f07b020" operator="AND">
+        <IndicatorItem id="fd442355-3d65-494a-8776-c7cd13577a8d" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fileName" type="event" />
+          <Content type="string">(?i)^artex-probe-</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="8a6b1405-e329-43c0-b8b0-bb9f8a13cacd" operator="AND">
+        <IndicatorItem id="9cc884e8-024d-47a1-ad76-917368a9e585" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(\\artx5v\\|artex-probe-|artexprobe|artex-enrich|\bartex\b|\bartx[_-][a-z0-9]|\bartx5v\b)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="276b9c31-cd47-45cc-ab6f-7196adc2fea5" operator="AND">
+        <IndicatorItem id="f6142da9-b791-418a-9969-d4c46493de8c" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">(?i)^(artex|artx)[a-z0-9_.-]*\.exe$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="62a940f6-5ff1-4f79-8737-8bd5942b5f71" operator="AND">
+        <IndicatorItem id="4f9547c2-826a-4ca5-805b-02b7e105491f" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)\buser\s+(artex|artexprobe)\b</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="082dbceb-ae5e-4ae7-bb97-62695bb19e5c" operator="AND">
+        <IndicatorItem id="9af0ead7-ba70-4d49-a450-a64e384d3a3d" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)(^|\\)(artex|artexprobe)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="e2557722-1e88-4fc8-af7c-6dcda5d64d26" operator="AND">
+        <IndicatorItem id="4e16e3ab-09bc-4821-8df5-a885544cafa9" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">(?i)^(python|python3|python3\.\d+|py|pythonw)\.exe$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="91a43674-6ef6-40bd-b0f6-c81ab81a0de3" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)skills[\\/][\w.-]+\.py\s+['"]?\{</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="77b410e6-33da-4004-963b-5111d36144e2" operator="AND">
+        <IndicatorItem id="d1d3b751-5089-4f75-b712-208d7886c8e7" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">(?i)^(nuclei|naabu|httpx|katana|subfinder|dnsx|ffuf|gobuster|feroxbuster|dirsearch|nikto|sqlmap|hydra|medusa|ncrack|fscan|kscan|gogo|zmap|chisel|frpc|ligolo|msfconsole|meterpreter)\.exe$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="d136a10c-c576-4943-965d-f471a77aebd0" operator="AND">
+        <IndicatorItem id="c1b2ae77-bbbc-42b3-8ce7-54a85d8e0528" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">(?i)^(python|python3|python3\.\d+|py|pythonw)\.exe$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="514f78f6-fbc8-4353-b3f7-eb88262e097b" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(sqlmap\.py|dirsearch\.py|secretsdump\.py|getuserspns\.py|wmiexec\.py|smbexec\.py|psexec\.py|ntlmrelayx\.py|\bimpacket\b)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="31ce1df4-97e8-44fb-bbad-ccbdd5962684" operator="AND">
+        <IndicatorItem id="2e5b59a8-d3a5-408f-a20a-c97b153c4026" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processPath" type="event" />
+          <Content type="string">(?i)^[a-z]:\\(programdata|users\\public|windows\\temp|perflogs|inetpub\\temp)\\</Content>
+        </IndicatorItem>
+        <IndicatorItem id="559aafa7-b7f7-4acb-a365-c2e13921d50e" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">(?i)^(nc|ncat|socat|plink|chisel|frpc|ligolo|gost|nuclei|naabu|httpx|ffuf|fscan|kscan|gogo)\.exe$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="1842eb4d-f529-4848-8be4-b65a84713edb" operator="AND">
+        <IndicatorItem id="fcc53772-56ec-4c0c-b2f4-5f647c51c3a6" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/parentProcess" type="event" />
+          <Content type="string">(?i)^(w3wp|php-cgi|httpd|nginx|tomcat\d*)\.exe$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="e403f33b-e819-437f-8970-2319827bac14" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">(?i)^(cmd|powershell|pwsh|whoami|hostname|net|net1|nltest|systeminfo|ipconfig|tasklist|quser|query|netstat|arp|route|nslookup|reg|wmic|sc|schtasks|certutil|bitsadmin|curl|wget|python|python3|mshta|rundll32|regsvr32|cscript|wscript|msbuild|installutil)\.exe$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="fa2fd726-dd3c-4556-b6a1-13232ff6091d" operator="AND">
+        <IndicatorItem id="98eccaef-ea6c-42fa-b399-6dbb3eef7ec8" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">(?i)\\(inetpub\\wwwroot|inetpub\\[^\\]+|webapps|htdocs|wwwroot)\\.*\.(aspx|ashx|asmx|asp|cshtml|php\d?|phtml|jsp|jspx)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="b01636ce-ff64-4999-83e5-f88e09bba631" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/process" type="event" />
+          <Content type="string">(?i)^(w3wp|php-cgi|httpd|nginx|tomcat\d*)\.exe$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="434c58b7-9aa1-4405-95d8-7014b649ee41" condition="matches" preserve-case="false" negate="true">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">(?i)\\(temporary asp\.net files|app_data\\cache|cache|smarty\\templates_c|templates_c)\\</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="701c3cde-6678-43ff-988a-7f0f1e8e6d2c" operator="AND">
+        <IndicatorItem id="d7117b48-c45d-47ce-adbc-7924492d1c3a" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fileName" type="event" />
+          <Content type="string">(?i)^([a-z]\d{1,2}|[a-z0-9]{1,2}|[a-f0-9]{16,32})\.(aspx|ashx|asp|php\d?|jsp|jspx)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="72229d2f-af12-45ec-9958-dbfffedd3ed1" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">(?i)\\(inetpub|webapps|htdocs|wwwroot)\\</Content>
+        </IndicatorItem>
+        <IndicatorItem id="f9b78966-c7fb-4b28-8a36-d0cacd897081" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/process" type="event" />
+          <Content type="string">(?i)^(w3wp|php-cgi|httpd|nginx|tomcat\d*|cmd|powershell|pwsh|certutil|bitsadmin|curl|python|python3)\.exe$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="4c0589fe-be4a-4465-810b-e6681a45bdde" condition="matches" preserve-case="false" negate="true">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">(?i)\\(temporary asp\.net files|app_data\\cache|cache|smarty\\templates_c|templates_c)\\</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="aef52147-28cd-4b3e-abdc-d501d60fab46" operator="AND">
+        <IndicatorItem id="725967d1-835f-4719-9bc8-42cc2a7d3fe0" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">(?i)\.(exe|ps1|bat|cmd|vbs|hta|py|scr)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="d8d96acb-dd06-4516-a9dd-9a09edbcc284" condition="matches" preserve-case="false" negate="false">
+          <Context document="fileWriteEvent" search="fileWriteEvent/process" type="event" />
+          <Content type="string">(?i)^(w3wp|php-cgi|httpd|nginx|tomcat\d*)\.exe$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="23f05174-d86b-4f36-9b62-4905f2c21ccb" condition="matches" preserve-case="false" negate="true">
+          <Context document="fileWriteEvent" search="fileWriteEvent/fullPath" type="event" />
+          <Content type="string">(?i)\\(temporary asp\.net files|microsoft\.net|assembly)\\</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="b2724ae7-6925-4386-9408-299e4daea943" operator="AND">
+        <IndicatorItem id="4552df22-9dad-4ba6-89a7-d8414f7eff19" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="c006eb7e-5069-432a-a25a-e20060123251" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">(?i)^(net|net1|nltest|schtasks|sc|reg|wmic|certutil|bitsadmin|curl|wget|python|python3|nuclei|naabu|httpx|ffuf|nmap|chisel|frpc|plink|ssh)\.exe$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="e24ddf7b-d402-48a7-8983-78b4f53fe905" operator="AND">
+        <IndicatorItem id="f5563fd8-b0e0-4866-a463-70c98ac394fd" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/parentProcess" type="event" />
+          <Content type="string">(?i)^(sqlservr|mysqld|mariadbd|postgres|redis-server|mongod|oracle|tnslsnr)\.exe$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="dc5c16d9-fbea-4787-ba6a-55f569b24226" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">(?i)^(cmd|powershell|pwsh|whoami|net|net1|certutil|bitsadmin|curl|python|rundll32|regsvr32|mshta)\.exe$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="4ca2ff94-a96b-4e4e-a8bb-eed04a7f5a81" operator="AND">
+        <IndicatorItem id="1500ab7a-d0da-4c25-9f77-7a2574f49856" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">(?i)^(powershell|pwsh)\.exe$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="50736b5e-45a8-46d3-af07-7f7de227bb81" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(\s-e(nc|ncodedcommand)?\s+[a-z0-9+/=]{40,}|frombase64string|downloadstring|downloadfile|invoke-webrequest|\biwr\b|invoke-restmethod|\birm\b|net\.webclient|start-bitstransfer)</Content>
+        </IndicatorItem>
+        <IndicatorItem id="64803a83-473c-473d-8ed8-3b7765bd6228" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="1c7bef21-c647-4929-bfe0-539cbd6eba75" operator="AND">
+        <IndicatorItem id="9762c022-7d22-408d-a694-b181bc545160" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="cc453268-1c45-4e1d-9aaf-09d44df5954d" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">(?i)^(whoami|hostname|systeminfo|ipconfig|tasklist|quser|qwinsta|query|netstat|arp|route|nslookup|getmac)\.exe$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="3fabfd39-7566-4608-a5ae-a039c744321b" operator="AND">
+        <IndicatorItem id="a97d7a98-7084-4573-9b84-510d591d634d" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="34bbaef9-d7af-41e5-81c2-a2e1d28ac22b" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(nltest(\.exe)?\s.*/(dclist|domain_trusts|dsgetdc)|net1?(\.exe)?\s+(group|user)\s.*/domain|setspn(\.exe)?\s.*-[qt]|dsquery|adfind|get-aduser|get-adcomputer|get-netuser|invoke-kerberoast|rubeus|sharphound|bloodhound)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="8c5f43f1-0ae6-4984-82c4-27c0b0dc03db" operator="AND">
+        <IndicatorItem id="0cea4bc4-8630-4154-80de-ed35cd1abb0a" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(invoke-kerberoast|rubeus(\.exe)?\s+(kerberoast|asreproast|dump|tgtdeleg)|sharphound|invoke-bloodhound|adfind(\.exe)?\s.*-f\s.*serviceprincipalname)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="ad2f13c1-c4e9-4830-91ad-a3334fe311e6" operator="AND">
+        <IndicatorItem id="669fa3c7-0d91-434e-892c-098b43b07386" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="0b783bbd-a2a0-417c-87e2-ffc23aecee6d" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(test-netconnection\s.*-port|net\.sockets\.tcpclient|invoke-portscan|1\.\.\d+\s*\|\s*%)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="dd94d026-a490-4a7c-9d89-73b674169b56" operator="AND">
+        <IndicatorItem id="3fa7fb77-6514-4f8d-9071-3482a7770e50" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="f52cc913-93d7-46d1-b9af-c859b0994e49" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(\.env\b|\\\.aws\\credentials|\\\.azure\\|\\\.kube\\config|\.git-credentials|\bid_(rsa|ecdsa|ed25519)\b|\\web\.config|appsettings(\.[a-z]+)?\.json|wp-config\.php|\.pgpass|\.my\.cnf|unattend\.xml|sysprep\.(xml|inf)|consolehost_history\.txt|applicationhost\.config|\\ntds\.dit)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="aed384fd-2aab-4602-b2c3-82e87e154b10" operator="AND">
+        <IndicatorItem id="984a5b32-3e6a-4099-ad9b-a43ed10cb563" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="ea6ed4f1-ff2f-43ef-9ddc-c9bbe5f63709" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(169\.254\.169\.254|metadata\.google\.internal|100\.100\.100\.200|/metadata/identity/oauth2/token|/opc/v[12]/)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="2310a78d-5034-4431-b08c-144a11c7640e" operator="AND">
+        <IndicatorItem id="1960d9e7-0d85-4a5b-9434-19f0b0d26eb1" condition="matches" preserve-case="false" negate="false">
+          <Context document="urlMonitorEvent" search="urlMonitorEvent/requestUrl" type="event" />
+          <Content type="string">(?i)(169\.254\.169\.254|metadata\.google\.internal|100\.100\.100\.200)</Content>
+        </IndicatorItem>
+        <IndicatorItem id="d4037914-f3de-409b-a90d-8a063ef879bb" condition="matches" preserve-case="false" negate="false">
+          <Context document="urlMonitorEvent" search="urlMonitorEvent/process" type="event" />
+          <Content type="string">(?i)^(w3wp|php-cgi|httpd|nginx|tomcat\d*)\.exe$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="b1125b6a-82e9-45ce-82f9-817a25236c64" operator="AND">
+        <IndicatorItem id="791e8c26-b1d5-4c32-8350-cc65c8164b22" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">(?i)^reg\.exe$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="e531e5d6-c273-4a35-ad69-ecabeb0b8119" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)\s(save|export)\s+hklm\\(sam|system|security)\b</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="723d1907-ed03-496d-862e-71e154a58430" operator="AND">
+        <IndicatorItem id="6508bfa9-e729-4760-aca8-7b6e919b692d" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(comsvcs(\.dll)?[, ]+#?(minidump|24)\b|procdump(64)?(\.exe)?\s.*-ma\s.*lsass|sqldumper(\.exe)?\s.*0x01100|out-minidump|mimikatz|sekurlsa::|lsadump::)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="26fc3776-5b40-47f0-b1d4-85ea1c0c5151" operator="AND">
+        <IndicatorItem id="05395c4f-c558-4a65-9a68-13c937817518" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="aa05a0e7-8985-4d09-aed9-b00bf3099ef7" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)\s(user|localgroup|group)\s.*\s[/-]add\b</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="2e66b2a4-e4f9-49cb-aa60-1c6b51e79359" operator="AND">
+        <IndicatorItem id="79e9daf7-2a5c-4666-8f79-98239e8486a8" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="4729190c-9a5d-4597-95b4-be796de51354" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(schtasks(\.exe)?\s.*/create|sc(\.exe)?\s+(create|config)\s|new-scheduledtask|register-scheduledtask|new-service)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="a82eff22-14de-42e1-86cc-73d183f38cde" operator="AND">
+        <IndicatorItem id="397c53d2-66a2-4a3e-a810-adc8f7ca65d3" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="ee9386ea-4b9d-489e-9b0c-04efc849e7e6" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(reg(\.exe)?\s+add\s.*\\(currentversion\\run|currentversion\\runonce|winlogon)\b|new-itemproperty\s.*\\currentversion\\run)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="42329437-cc35-4ac5-b771-cbeb16784ffe" operator="AND">
+        <IndicatorItem id="5f23876b-1cae-4d74-9607-b644ac139a46" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">(?i)^appcmd\.exe$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="22ab9a1f-336d-4a16-94b2-fba4ce730f76" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(add\s+module|install\s+module|set\s+config\s.*/section:(system\.webserver/)?(handlers|modules|globalmodules))</Content>
+        </IndicatorItem>
+        <IndicatorItem id="9a7f7809-977c-402c-b90d-e7ebaba60d59" condition="matches" preserve-case="false" negate="true">
+          <Context document="processEvent" search="processEvent/parentProcess" type="event" />
+          <Content type="string">(?i)^(msiexec|trustedinstaller|ccmexec|msdeploy|webpicmd|setup|tiworker)\.exe$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="00e2fae9-f6bb-49b5-a8f2-5bbb28bf1147" operator="AND">
+        <IndicatorItem id="69445ec8-a12a-40e1-aaf6-3d3943167e9a" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="d26fc2c5-236b-4739-b380-ac070842b6ca" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(wmic(\.exe)?\s.*/node:|psexec(64)?(\.exe)?\s+\\\\|paexec|winrs(\.exe)?\s.*-r:|invoke-command\s.*-computername|enter-pssession|new-pssession|invoke-wmimethod\s.*-computername|sc(\.exe)?\s+\\\\\S+\s+(create|config|start)|schtasks(\.exe)?\s.*/s\s+\S+.*/create)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="a518134b-553f-4969-bbd5-dcf6a2dafeaa" operator="AND">
+        <IndicatorItem id="34d5e2a8-b83f-484e-a363-081683d191ff" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)\b(wmiexec|smbexec|atexec|dcomexec)(\.py)?\b</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="7ef9e729-25d4-4272-9ae1-f089bdbec451" operator="AND">
+        <IndicatorItem id="8dad3bdf-4e34-4b6a-978c-abb8df25d73d" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="199770dd-471c-4191-acca-26226cbfe585" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">(?i)^(ssh|plink|putty|mstsc|psexec|psexec64|paexec|winrs|sqlcmd|osql|mysql|psql)\.exe$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="602784b2-f6af-4f6a-927b-e4d19a3dd0f1" operator="AND">
+        <IndicatorItem id="353b1440-f165-43cb-90e9-572a6209d068" condition="matches" preserve-case="false" negate="false">
+          <Context document="dnsLookupEvent" search="dnsLookupEvent/hostname" type="event" />
+          <Content type="string">(?i)(\.ngrok(-free)?\.(io|app|dev)|\.trycloudflare\.com|\.serveo\.net|\.loca\.lt|\.localhost\.run|pipedream\.net|requestbin\.|\.interact\.sh|\.oast\.(pro|live|site|online|fun|me)|burpcollaborator\.net|\.dnslog\.cn|transfer\.sh)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="4539d9c3-0c48-4b99-8a29-d577f3bdc1d3" condition="matches" preserve-case="false" negate="true">
+          <Context document="dnsLookupEvent" search="dnsLookupEvent/process" type="event" />
+          <Content type="string">(?i)^(chrome|msedge|firefox|iexplore|opera|brave)\.exe$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="d84d250d-6bea-4933-841e-e200ddb8a0d6" operator="AND">
+        <IndicatorItem id="77f3a4f9-b008-4d38-b075-3c5f71a55bc2" condition="matches" preserve-case="false" negate="false">
+          <Context document="dnsLookupEvent" search="dnsLookupEvent/hostname" type="event" />
+          <Content type="string">(?i)^(api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|api\.deepseek\.com|openrouter\.ai|api\.mistral\.ai|api\.groq\.com|api\.together\.xyz|api\.x\.ai)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="1b445c25-5044-4785-844f-f8f17ff00da9" condition="matches" preserve-case="false" negate="false">
+          <Context document="dnsLookupEvent" search="dnsLookupEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="55614c33-ca27-47f4-ab12-dd13453be25c" operator="AND">
+        <IndicatorItem id="3ef14f18-e0e0-48d0-8f4f-b91ea495b735" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(netsh(\.exe)?\s+interface\s+portproxy\s+add|chisel(\.exe)?\s+(server|client)|frpc(\.exe)?\s|ligolo|gost(\.exe)?\s.*-L|microsocks)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="9db7e92e-7809-4ddf-9592-2eb421401b21" operator="AND">
+        <IndicatorItem id="d55429d5-f0e4-4a9d-9985-0054e1aeab8b" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="6e11d5cc-2e26-4e99-a7ee-9081a3bc75a4" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)((ssh|plink)(\.exe)?\s.*\s-[a-z]*[DRL]\s*\d)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="4b8909c0-9f07-4c0e-b9a9-fe2f80d588f5" operator="AND">
+        <IndicatorItem id="fa11d8a5-84e5-4693-b5d8-c31b391cd63f" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/process" type="event" />
+          <Content type="string">(?i)^certutil\.exe$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="0572c7a6-fb8e-4a1d-ac0f-36fde46ff15c" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(-urlcache|-verifyctl\s.*-f\s.*http|-split\s.*http)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="7357624f-c69d-45c0-9029-f70a839a5ed1" operator="AND">
+        <IndicatorItem id="20e7cdd2-995b-4449-b2f9-7e43962da644" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="d099cd0b-a094-4a19-addc-4307543ca179" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(bitsadmin(\.exe)?\s.*/transfer|curl(\.exe)?\s.*(\s-T\s|--upload-file|-d\s*@|--data-binary\s*@|\s-F\s)|invoke-webrequest.*-infile|-method\s+post.*-infile)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="cd568dee-5be5-4f87-878e-80eab40489c8" operator="AND">
+        <IndicatorItem id="7c0ede6a-e093-4ddc-8da5-5bd152823e0e" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="1591639f-64cd-4626-afaa-ab8f92a0bdde" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)((7z|7za|rar|winrar)(\.exe)?\s+a\s|compress-archive|tar(\.exe)?\s+-?c[a-z]*f\s|makecab)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="c225ac40-587b-4a91-90ad-73f13fc32f1a" operator="AND">
+        <IndicatorItem id="41a860c6-98fe-4289-b321-c6a9cf04de14" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(wevtutil(\.exe)?\s+(cl|clear-log)\s|clear-eventlog|fsutil(\.exe)?\s+usn\s+deletejournal|vssadmin(\.exe)?\s+delete\s+shadows|bcdedit(\.exe)?\s.*recoveryenabled\s+no|auditpol(\.exe)?\s.*/clear)</Content>
+        </IndicatorItem>
+      </Indicator>
+      <Indicator id="7d702c3d-33e9-4fc3-b712-e6c00a8469fc" operator="AND">
+        <IndicatorItem id="1fa9978b-b825-4d39-9f71-0817f780db9e" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/username" type="event" />
+          <Content type="string">(?i)^(iis apppool\\.+|nt service\\mssql.*)$</Content>
+        </IndicatorItem>
+        <IndicatorItem id="6719cf20-9b6c-405b-922e-61ff10fb821d" condition="matches" preserve-case="false" negate="false">
+          <Context document="processEvent" search="processEvent/processCmdLine" type="event" />
+          <Content type="string">(?i)(set-mppreference\s.*-disable|add-mppreference\s.*-exclusion)</Content>
+        </IndicatorItem>
+      </Indicator>
+    </Indicator>
+  </criteria>
+  <parameters />
+</OpenIOC>
