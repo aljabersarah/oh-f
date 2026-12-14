@@ -1,6 +1,7 @@
-index=alinma_net_f5 (sourcetype="f5:bigip:asm:syslog" OR sourcetype="f5:bigip:syslog" OR sourcetype="f5:bigip:ltm:http:irule")
-(artex* OR norma* OR antifox* OR boto* OR botocore* OR rclone*)
-(http_user_agent="artex-*" OR http_user_agent="* artex-*" OR http_user_agent="norma/0.4" OR http_user_agent="*antifox*" OR http_user_agent="*boto*" OR http_user_agent="rclone/*")
-| stats count min(_time) as first max(_time) as last values(sourcetype) as st by src http_user_agent
+  earliest=-30d
+src IN ("46.226.163.182","160.191.224.166","101.127.73.189","162.128.70.20","188.214.129.32","23.87.105.3","45.197.4.6")
+| eval resp_code=coalesce(response_code, status)
+| eval waf_status=coalesce(request_status, action, "unknown")
+| stats count min(_time) as first max(_time) as last dc(uri) as unique_uris values(http_user_agent) as uas values(method) as methods values(waf_status) as waf_status values(resp_code) as codes by src
 | convert ctime(first) ctime(last)
 | sort - count
