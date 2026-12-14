@@ -1,0 +1,6 @@
+index=alinma_net_f5 (sourcetype="f5:bigip:asm:syslog" OR sourcetype="f5:bigip:syslog" OR sourcetype="f5:bigip:ltm:http:irule")
+(artex* OR norma* OR antifox* OR boto* OR botocore* OR rclone*)
+(http_user_agent="artex-*" OR http_user_agent="* artex-*" OR http_user_agent="norma/0.4" OR http_user_agent="*antifox*" OR http_user_agent="*boto*" OR http_user_agent="rclone/*")
+| stats count min(_time) as first max(_time) as last values(sourcetype) as st by src http_user_agent
+| convert ctime(first) ctime(last)
+| sort - count
