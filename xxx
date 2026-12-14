@@ -1,6 +1,1 @@
- earliest=-30d
-src IN ("46.226.163.182","160.191.224.166","101.127.73.189","162.128.70.20","188.214.129.32","23.87.105.3","45.197.4.6")
-| eval resp_code=coalesce(response_code, status)
-| eval waf_status=coalesce(request_status, action)
-| table _time src method uri http_user_agent waf_status resp_code
-| sort _time
+
