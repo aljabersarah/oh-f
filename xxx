@@ -1,5 +1,7 @@
 YARA rules 
-index=test url="x"
-| timechart span=5m count AS hits
-| streamstats window=12 avg(hits) AS rolling_avg stdev(hits) AS rolling_sd
-| eval spike = if(hits > rolling_avg + 3*rolling_sd, "YES", "no")
+index=test url="x" earliest=-15d@d latest=now
+| timechart span=1h count AS hits
+| eventstats avg(hits) AS avg_hits stdev(hits) AS sd_hits
+| eval threshold = round(avg_hits + 3*sd_hits, 0)
+| eval spike = if(hits > threshold, "YES", "no")
+| where spike="YES"
