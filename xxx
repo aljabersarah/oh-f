@@ -1,7 +1,2 @@
-YARA rules 
 index=test url="x" earliest=-15d@d latest=now
-| timechart span=1h count AS hits
-| eventstats avg(hits) AS avg_hits stdev(hits) AS sd_hits
-| eval threshold = round(avg_hits + 3*sd_hits, 0)
-| eval spike = if(hits > threshold, "YES", "no")
-| where spike="YES"
+| stats count AS total_requests
