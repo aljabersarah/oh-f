@@ -2,3 +2,14 @@ YARA rules
 index=waf (uri_path="/EWS/*" OR uri_path="/Microsoft-Server-ActiveSync*" OR uri_path="/autodiscover/*" OR uri_path="/mapi/*" OR uri_path="/rpc/*")
 | eval auth_type=case(like(http_authorization,"Basic%"),"Basic", like(http_authorization,"Bearer%"),"Bearer", like(http_authorization,"Negotiate%") OR like(http_authorization,"NTLM%"),"Windows", true(),"none")
 | stats count by auth_type, uri_path, src_ip
+
+
+  (uri_path="/EWS/*" OR uri_path="/Microsoft-Server-ActiveSync*" OR uri_path="/autodiscover/*" OR uri_path="/mapi/*" OR uri_path="/rpc/*" OR uri_path="/owa/*" OR uri_path="/oab/*")
+| eval auth_hdr=lower(http_authorization)
+| eval auth_type=case(like(auth_hdr,"basic%"),"Basic",
+                      like(auth_hdr,"bearer%"),"Bearer",
+                      like(auth_hdr,"negotiate%") OR like(auth_hdr,"ntlm%"),"Windows",
+                      true(),"none")
+| search auth_type="Basic"
+| table _time, src_ip, x_forwarded_for, http_method, host, uri_path, uri_query, status, auth_type, http_user_agent, dest_ip, action, bytes_in, bytes_out
+| sort - _time
