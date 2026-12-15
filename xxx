@@ -1,1 +1,4 @@
 YARA rules 
+index=waf (uri_path="/EWS/*" OR uri_path="/Microsoft-Server-ActiveSync*" OR uri_path="/autodiscover/*" OR uri_path="/mapi/*" OR uri_path="/rpc/*")
+| eval auth_type=case(like(http_authorization,"Basic%"),"Basic", like(http_authorization,"Bearer%"),"Bearer", like(http_authorization,"Negotiate%") OR like(http_authorization,"NTLM%"),"Windows", true(),"none")
+| stats count by auth_type, uri_path, src_ip
