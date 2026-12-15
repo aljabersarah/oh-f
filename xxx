@@ -1,9 +1,5 @@
 YARA rules 
-  (uri_path="/EWS/*" OR uri_path="/Microsoft-Server-ActiveSync*" OR uri_path="/autodiscover/*" OR uri_path="/mapi/*" OR uri_path="/rpc/*" OR uri_path="/owa/*" OR uri_path="/oab/*" OR uri_path="/ecp/*")
-| eval raw_req=coalesce(req, headers)
-| rex field=raw_req "(?i)authorization:\s*(?<auth_scheme>[A-Za-z]+)"
-| eval auth_scheme=lower(auth_scheme)
-| eval auth_type=case(auth_scheme=="basic", "Basic", auth_scheme=="bearer", "Bearer", auth_scheme=="negotiate", "Windows", auth_scheme=="ntlm", "Windows", true(), "none")
-| eval real_client=if(isnull(x_fwd_hdr_val) OR x_fwd_hdr_val=="N/A", ip_client, x_fwd_hdr_val)
-| table _time auth_type real_client ip_client geo_info method uri_path uri_query http_user_agent username req_status resp_code violations attack_type severity policy_name dest_ip support_id req
-| sort - _time
+index=test url="x"
+| timechart span=5m count AS hits
+| streamstats window=12 avg(hits) AS rolling_avg stdev(hits) AS rolling_sd
+| eval spike = if(hits > rolling_avg + 3*rolling_sd, "YES", "no")
