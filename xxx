@@ -58,7 +58,8 @@ AND (
 ORDER BY starttime ASC
 LAST 90 DAYS
 
-
-Parameter	Operator	Value
-API Path (custom)	Matches Regex	/serviceaccounts/[^/]*sensor[^/]*/token
-API Path (custom)	Does not contain	/namespaces/stackrox/
+#	Parameter	Operator	Value
+1	Log Source	Equals any of	مصدر الـ audit (OpenShift و/أو Kubernetes) في فلتر واحد
+2	API Path (custom)	Contains any of	/secrets
+3	Username	Contains all of	system:serviceaccount: ثم sensor
+4	Username	Does not contain any of	system:serviceaccount:stackrox:
