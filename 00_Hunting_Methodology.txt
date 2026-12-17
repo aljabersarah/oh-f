@@ -1,0 +1,346 @@
+=====================================================================
+ THREAT HUNTING METHODOLOGY
+ OpenShift / RHACS / Cluster Observability Operator / Java / PHP
+ Version 1.0 - 2026-12-17
+=====================================================================
+
+PACKAGE CONTENTS
+  00_Hunting_Methodology.txt   this document
+  QRadar_AQL_Hunts.txt         all QRadar queries (Q-00 ... Q-32)
+  All_Hunting_Rules.yar        18 YARA rules (compiled and tested)
+  OpenIOC/*.ioc                12 OpenIOC files for HX / OpenIOC tools
+
+IMPORTANT
+  - The OpenShift / RHACS / COO CVEs are API, RBAC and auth logic flaws.
+    They have NO malware hashes, C2 IPs or domains. IOCs here are
+    behavioral (logs, processes) and artifact-based (files, configs).
+  - No public in-the-wild exploitation is reported for the RHACS/COO
+    CVEs or the December 2026 PHP CVEs at time of writing.
+    PHP2Shell (CVE-2026-109618/109619, October 2026) IS in CISA KEV.
+  - Each December 2026 critical PHP CVE needs a non-default or
+    uncommon setup. Exposure hunting (Phase 2) decides which
+    servers matter before exploitation hunting (Phase 3).
+
+
+=====================================================================
+ 1. METHODOLOGY (apply to every CVE)
+=====================================================================
+
+PHASE 1 - PREPARE
+  1.1 Confirm data sources reach QRadar (run Q-00).
+      Needed: OCP-Audit, RHACS-Central, OCP-Router, Web-Access,
+      Web-Error, EDR/HX, Mail-GW, flow data.
+  1.2 Confirm OpenShift audit profile. Request bodies (labels,
+      binding subjects) are only logged with WriteRequestBodies.
+  1.3 Confirm RHACS runtime violations go to QRadar (syslog notifier).
+  1.4 Set the hunt window: at least 90 days, or back to the date the
+      component was deployed.
+
+PHASE 2 - EXPOSURE (are we vulnerable / reachable?)
+  Find assets running affected versions AND having the trigger
+  condition. Tools: YARA on code/config, OpenIOC file sweeps,
+  Q-20 for PHP versions, CMDB.
+  Output: list of in-scope assets per CVE.
+
+PHASE 3 - EXPLOITATION (did someone try / succeed?)
+  Hypothesis-driven QRadar hunts on in-scope assets.
+  Separate ATTEMPT (denied, 4xx, crash) from SUCCESS (2xx, new
+  object, new process).
+
+PHASE 4 - POST-EXPLOITATION (what did they do after?)
+  Shell spawned by Java/PHP (Q-10, Q-11, IOC 01-04),
+  webshells (YARA, IOC 11-12, Q-31), secret reads (Q-03),
+  token use from external IPs.
+
+PHASE 5 - TRIAGE AND ESCALATE
+  Verdict scale used throughout:
+    CLEAN      no hits for the full window
+    ATTEMPT    hit, but denied / crashed / no follow-on activity
+    SUCCESS    exploit condition achieved (object created, 2xx)
+    COMPROMISE follow-on activity (token use, secret reads, shell,
+               webshell, data access) -> open incident
+  Record: asset, user, source IP, first/last seen, evidence (raw).
+
+PHASE 6 - OPERATIONALISE
+  Convert confirmed-useful hunts into QRadar rules / offenses,
+  HX real-time indicators, and scheduled YARA sweeps.
+
+
+=====================================================================
+ 2. TOOL MATRIX
+=====================================================================
+ CVE / Threat        QRadar        YARA                          OpenIOC (HX)
+ ------------------  ------------  ----------------------------  -----------
+ CVE-2026-127925     Q-01, Q-03    RHACS_SecuredCluster_...      06, 08
+ CVE-2025-2843       Q-02, Q-03    COO_MonitoringStack_...       08
+ CVE-2026-10079      Q-04          OCP_EncodedDeploymentConfig.. 07
+ CVE-2026-101124     Q-05          RHACS_Init_Bundle_Leak        09
+ CVE-2026-103314     Q-06          n/a                           n/a
+ CVE-2026-9165       Q-07          n/a                           n/a
+ CVE-2026-19278      Q-08          n/a                           n/a
+ CVE-2026-4981       Q-09          RHACS_OAuth_ErrorURI_...      n/a
+ CVE-2026-114236     n/a (low, local, no exploit)
+ CVE-2026-19519      n/a (low, no exploit)
+ Java RCE / shell    Q-10,11,12    Java_JNDI_..., Java_JSP_...,  01, 02, 12
+                                   Linux_Reverse_Shell_...
+ PHP CVE-2026-151070 Q-21          PHP_MySQL_GB18030_...         n/a
+ PHP CVE-2026-128988 Q-22          PHP_Legacy_Multibyte_...,     05
+                                   PHP_Mail_Fifth_Param_...
+ PHP CVE-2026-150630 Q-23          PHP_Apache_Virtual_...        03, 04
+ PHP CVE-2026-151113 Q-23, Q-24    Apache_ErrorDocument_400_...  03, 04
+ PHP CVE-2026-150691 Q-23          PHP_INI_OPcache_JIT_...       03, 04
+ PHP CVE-2024-8928   Q-25          n/a                           n/a
+ PHP CVE-2026-150185 Q-22, Q-26    PHP_Legacy_Multibyte_...      n/a
+ PHP CVE-2026-150739 Q-26          n/a                           n/a
+ PHP CVE-2026-150690 Q-23          n/a                           n/a
+ PHP CVE-2026-151055 Q-27          PHP_SOAP_User_Controlled_...  n/a
+ PHP CVE-2026-151056 Q-27          PHP_SOAP_User_Controlled_...  n/a
+ PHP CVE-2026-151083 Q-28 (flows)  n/a                           n/a
+ PHP CVE-2026-151112 n/a (Firebird only - check if pdo_firebird used)
+ PHP CVE-2026-150728 Q-30          n/a                           n/a
+ PHP CVE-2026-150387 Q-29          PHP_FPM_Sample_Status_Page..  10
+ PHP post-exploit    Q-11, Q-31    PHP_Webshell_Generic          03, 04, 11
+
+
+=====================================================================
+ 3. PER-CVE HUNTS - OPENSHIFT / RHACS / COO
+=====================================================================
+
+---------------------------------------------------------------------
+H-01  CVE-2026-127925  RHACS operator escalation  (Critical 9.9)
+---------------------------------------------------------------------
+ Trigger    OCP 4.x, RHACS Operator via OLMv0, tenant with namespace
+            edit rights.
+ Hypothesis Tenant created a SecuredCluster in own namespace, the
+            operator deployed a Sensor SA with cluster-wide read,
+            tenant minted a token and read secrets.
+ Exposure   YARA RHACS_SecuredCluster_Outside_Stackrox on GitOps repos.
+ Exploit    Q-01 stages 1-3.  IOC 06, 08 on admin/jump hosts.
+ Post-expl  Q-01 stages 4-5, Q-03. Token use from IPs outside cluster.
+ Verdict    Stage 1 DENIED = ATTEMPT. Stage 1-3 SUCCESS = SUCCESS.
+            Stage 4/5 SUCCESS = COMPROMISE.
+ Note       A SecuredCluster in "stackrox" is normal. list/watch
+            events with no namespace are normal operator activity.
+
+---------------------------------------------------------------------
+H-02  CVE-2025-2843  COO MonitorStack escalation  (High 8.8)
+---------------------------------------------------------------------
+ Trigger    Cluster Observability Operator < 1.3.0.
+ Hypothesis Tenant created a MonitorStack, impersonated the
+            operator-created SA bound to a ClusterRole.
+ Exposure   YARA COO_MonitoringStack_In_Tenant_Manifest on tenant repos.
+ Exploit    Q-02. IOC 08.
+ Post-expl  Q-03 (cluster-wide secret reads by a tenant SA).
+ Verdict    Q-02 hit alone = ATTEMPT/SUCCESS (check code 201).
+            Q-03 hit from same namespace = COMPROMISE.
+
+---------------------------------------------------------------------
+H-03  CVE-2026-10079  Label policy bypass  (High 8.5)
+---------------------------------------------------------------------
+ Hypothesis User set openshift.io/encoded-deployment-config to hide a
+            workload from ACS enforcement and violations.
+ Exposure   YARA OCP_EncodedDeploymentConfig_Label_Bypass on repos/Helm.
+ Exploit    Q-04. IOC 07.
+ Post-expl  Any RHACS runtime detection for that workload is blind;
+            pivot to EDR/HX and network data for that pod.
+ Verdict    Label on a workload that was never a DeploymentConfig
+            = SUCCESS; privileged / hostPath pod with it = COMPROMISE.
+
+---------------------------------------------------------------------
+H-04  CVE-2026-101124  Sensor certificate cross-cluster  (High 7.8)
+---------------------------------------------------------------------
+ Hypothesis Stolen sensor cert or init bundle used to modify/delete
+            other clusters or policy collections.
+ Exposure   YARA RHACS_Init_Bundle_Leak + IOC 09 on file shares,
+            endpoints, Git, ticket attachments.
+ Exploit    Q-05.
+ Verdict    Leaked bundle found = EXPOSURE incident.
+            Q-05 hit = COMPROMISE.
+
+---------------------------------------------------------------------
+H-05  CVE-2026-103314  SAML replay  (High 7.4)
+---------------------------------------------------------------------
+ Exploit    Q-06. Compare Central sessions with IdP login counts.
+ Verdict    Same user, 2+ IPs in minutes, sessions > IdP logins
+            = SUCCESS.
+
+---------------------------------------------------------------------
+H-06  CVE-2026-9165  GraphQL DoS  (High 7.7)
+---------------------------------------------------------------------
+ Exploit    Q-07 + Central pod restarts/OOM in RHACS-Central logs.
+ Verdict    Burst lines up with Central restart = SUCCESS (DoS).
+
+---------------------------------------------------------------------
+H-07  CVE-2026-19278  M2M regex role mapping  (Medium 6.8)
+---------------------------------------------------------------------
+ Exposure   Review M2M mappings for patterns without ^...$.
+ Exploit    Q-08. Unknown issuer / repo / branch receiving Admin.
+
+---------------------------------------------------------------------
+H-08  CVE-2026-4981  OAuth open redirect  (Medium 5.4)
+---------------------------------------------------------------------
+ Exploit    Q-09 (router + mail gateway).
+            YARA RHACS_OAuth_ErrorURI_Redirect_Link on mail/proxy.
+ Verdict    External error_uri in email = phishing ATTEMPT;
+            click in proxy log = SUCCESS (user exposed).
+
+
+=====================================================================
+ 4. JAVA RCE (generic, all Java workloads)
+=====================================================================
+H-09  Shell spawned by Java application
+ Hypothesis Java app exploited (Log4Shell, deserialization) and an
+            attacker is running OS commands.
+ Data       RHACS policy "Shell Spawned by Java Application" (Q-10),
+            EDR/HX process events (Q-11, IOC 01-02),
+            web logs for JNDI strings (Q-12, YARA Java_JNDI_...).
+ Post-expl  YARA Java_JSP_Webshell_Generic, Linux_Reverse_Shell_...,
+            IOC 12.
+ Verdict    App's own startup scripts = benign (baseline/allowlist).
+            Shell with curl/wget/base64//dev/tcp/whoami = COMPROMISE.
+ Blind spot Workloads hidden by CVE-2026-10079 never raise Q-10.
+
+
+=====================================================================
+ 5. PHP - DECEMBER 17, 2026 RELEASE (15 CVEs)
+    Vulnerable: below 8.2.37 / 8.3.38 / 8.4.29 / 8.5.14 / 8.6.1
+=====================================================================
+
+STEP 0 - EXPOSURE (do this first)
+  - Q-20: find PHP versions in X-Powered-By headers.
+  - CMDB / package inventory for php, php-fpm, mod_php, php-cgi,
+    lsphp, FrankenPHP, and container base images.
+  - Run All_Hunting_Rules.yar over web roots, app repos and
+    /etc/php*, /etc/httpd, /etc/apache2 to find trigger conditions.
+
+---------------------------------------------------------------------
+H-10  CVE-2026-151070  MySQL gb18030 escaping bypass -> SQLi (9.3)
+---------------------------------------------------------------------
+ Trigger    Connection charset gb18030 (explicit or server default);
+            mysqli_real_escape_string, PDO::quote, or PDO_MySQL with
+            emulated prepares. utf8mb4 and server-side prepares safe.
+ Exposure   YARA PHP_MySQL_GB18030_Charset_CVE_2026_151070.
+            Ask DBAs: is character_set_server = gb18030?
+ Exploit    Q-21 (multibyte byte + quote in URLs, SQL errors).
+ Post-expl  DB audit: unusual SELECT on user/credential tables,
+            UNION queries, large result sets to web tier.
+
+---------------------------------------------------------------------
+H-11  CVE-2026-128988  Shell escaping bypass -> command injection (9.2)
+      + CVE-2026-150185 hanging requests (ZTS, 8.7)
+---------------------------------------------------------------------
+ Trigger    Request data reaches escapeshellarg/escapeshellcmd under
+            GBK/GB18030/Big5/Shift_JIS/EUC-TW locale. Most direct
+            route: mail() 5th argument with shell-based sendmail_path.
+ Exposure   YARA PHP_Legacy_Multibyte_Locale_..., PHP_Mail_Fifth_Param_...
+ Exploit    Q-22, IOC 05 (sendmail with injection characters).
+ Post-expl  IOC 03/04, Q-11 (PHP parent spawning shell).
+
+---------------------------------------------------------------------
+H-12  CVE-2026-150630  mod_php memory corruption via virtual() (9.2)
+H-13  CVE-2026-151113  mod_php UAF via ErrorDocument 400 (9.2)
+H-14  CVE-2026-150691  OPcache JIT memory corruption (9.2)
+H-15  CVE-2026-150690  OPcache shared cache type confusion (6.3)
+---------------------------------------------------------------------
+ Triggers   150630: virtual() subrequests + attacker can abort script.
+            151113: mod_php, multipart on reachable URL,
+                    local ErrorDocument 400 -> PHP.
+            150691: JIT enabled (off by default) + worker killed
+                    mid-compile (threaded MPM, request_terminate_timeout).
+ Exposure   YARA PHP_Apache_Virtual_Subrequest_...,
+                 Apache_ErrorDocument_400_To_PHP_...,
+                 PHP_INI_OPcache_JIT_Enabled_...
+ Exploit    Q-23 (SIGSEGV / signal 11 / heap corruption bursts).
+            Q-24 (multipart POST 400 bursts for 151113).
+            Memory-corruption exploits are noisy: repeated crashes
+            from one source before success are the key signal.
+ Post-expl  IOC 03/04, Q-11, Q-31, YARA PHP_Webshell_Generic.
+ Verdict    Crash burst from one IP = ATTEMPT.
+            Crash burst followed by shell spawn or new .php file
+            = COMPROMISE.
+
+---------------------------------------------------------------------
+H-16  CVE-2024-8928  Aborted uploads leave temp files (8.7)
+---------------------------------------------------------------------
+ Trigger    CGI / FPM / LiteSpeed SAPI, file_uploads on (default).
+ Exploit    Q-25 (aborted POST bursts, disk/inode alerts).
+ Host       HX / EDR sweep: count of /tmp/php* files vs baseline.
+
+---------------------------------------------------------------------
+H-17  CVE-2026-150739  DateTimeZone::getTransitions loop (8.2)
+---------------------------------------------------------------------
+ Exploit    Q-26 (huge timestamp parameters, slow-request logs).
+
+---------------------------------------------------------------------
+H-18  CVE-2026-151055 / 151056  SOAP WSDL parsing crashes (6.9)
+---------------------------------------------------------------------
+ Exposure   YARA PHP_SOAP_User_Controlled_WSDL_...
+ Exploit    Q-27 (wsdl/url parameters pointing to external hosts)
+            + Q-23 crashes.
+
+---------------------------------------------------------------------
+H-19  CVE-2026-151083  mysqlnd over-read from malicious server (6.9)
+---------------------------------------------------------------------
+ Trigger    PHP connects to an attacker-controlled MySQL server
+            (often via SSRF or user-configurable DB host).
+ Exploit    Q-28 (PHP servers connecting to external port 3306).
+
+---------------------------------------------------------------------
+H-20  CVE-2026-151112  PDO Firebird uninitialised memory (6.9)
+---------------------------------------------------------------------
+ Exposure   Only if pdo_firebird is loaded. Check php -m inventory.
+            No reliable log signal.
+
+---------------------------------------------------------------------
+H-21  CVE-2026-150728  Session path existence leak (6.3)
+---------------------------------------------------------------------
+ Exploit    Q-30 (PHPSESSID containing path characters).
+
+---------------------------------------------------------------------
+H-22  CVE-2026-150387  PHP-FPM sample status page XSS (5.3)
+---------------------------------------------------------------------
+ Exposure   YARA PHP_FPM_Sample_Status_Page_..., IOC 10.
+            Note: a copy in a web root is NOT replaced by upgrades.
+ Exploit    Q-29 (requests to status.html with script content).
+
+---------------------------------------------------------------------
+H-23  PHP post-exploitation (all PHP CVEs, incl. PHP2Shell KEV)
+---------------------------------------------------------------------
+ Data       Q-11, Q-31, IOC 03, 04, 11, YARA PHP_Webshell_Generic,
+            Linux_Reverse_Shell_Or_Dropper.
+ Verdict    New .php in uploads/tmp/cache + requests to it = COMPROMISE.
+
+
+=====================================================================
+ 6. HUNT ORDER (highest impact first)
+=====================================================================
+  1  H-01  RHACS operator escalation (Q-01)
+  2  H-23 / H-09  PHP and Java shell spawn + webshells (Q-11, Q-31)
+  3  H-12..H-14  PHP crash bursts (Q-23)
+  4  H-10  gb18030 SQLi (exposure YARA first)
+  5  H-11  shell escaping bypass (exposure YARA first)
+  6  H-03  label bypass (Q-04)
+  7  H-04  sensor cert / init bundle leak
+  8  H-02  COO MonitorStack
+  9  rest in severity order
+
+
+=====================================================================
+ 7. HOW TO DEPLOY EACH FILE
+=====================================================================
+ QRadar   Paste queries into Log Activity > Advanced search (AQL).
+          Rename log sources. Save useful ones as searches, then
+          build custom rules for Q-01, Q-03, Q-04, Q-05, Q-11, Q-23.
+ YARA     Give All_Hunting_Rules.yar to: EDR team (endpoints/servers),
+          DevOps (repos: yara -r All_Hunting_Rules.yar <dir>),
+          mail team (mail gateway), web admins (web roots, configs).
+          Replace your-domain.com first. Test on clean data.
+ OpenIOC  Import OpenIOC/*.ioc into HX (or Redline/IOCe). Verify the
+          ProcessItem / FileItem terms map to your HX version's
+          real-time (processEvent) or Enterprise Search terms.
+          01-08 = real-time process indicators;
+          09-12 = file sweeps (Enterprise Search).
+
+ Caveats  RHACS API paths, log field names and HX term names vary by
+          version - validate on your data before alerting.
+=====================================================================
