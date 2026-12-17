@@ -1,10 +1,275 @@
-CVE	Flaw	Severity	Description
-CVE-2026-101124	Central's gRPC services accept any valid sensor certificate for sensitive methods such as cluster update and delete. They do not bind the request to the certificate's cluster identity (CWE-863).	High, CVSS 7.8	The attacker holds a sensor certificate or init bundle from one secured cluster. They can then enumerate, modify or delete other clusters on the same Central and change policy collections.
-CVE-2026-127925	rhacs-operator privilege escalation through OLM role aggregation (CWE-266).	Critical, CVSS 9.9	A user with namespace edit rights creates a SecuredCluster resource. The operator deploys a broadly privileged service account, and the user mints a token with cluster-wide read access.
-CVE-2026-4981	The login OAuth callback accepts unvalidated error and error_uri parameters. This allows content spoofing and an open redirect.	Medium, 5.4	Unauthenticated remote attacker with a crafted URL. This is the only flaw here that needs no prior access.
-CVE-2026-103314	The Central SAML ACS endpoint keeps no used assertion IDs, so a signed response can be replayed (CWE-294).	High, CVSS 7.4	The attacker obtains a valid, unexpired SAML response and replays it to get distinct Central tokens…
-CVE-2026-114236	ApplyLayer/ApplyUncompressedLayer resource consumption.	low	Local attack. No exploit available.
-CVE-2026-9165	Unbounded GraphQL query depth on Central (CWE-400).	High, CVSS 7.7	An authenticated user with an API token causes denial of service of the management plane.
-CVE-2026-19519	claircore reachable assertion.	low	Remote. No exploit available.
-CVE-2026-19278	Auth machine-to-machine token exchange uses unanchored regular expressions in role mappings.	Medium, 6.8	The attacker holds a valid OIDC token whose claim value is a superstring of a configured pattern. They gain unintended roles.
-CVE-2026-10079	Setting the openshift.io/encoded-deployment-config label to "null" makes ACS treat the workload as having an empty identity in namespace "default". This bypasses deploy-time policy enforcement.	High, CVSS 8.5	A user who can create Deployments evades detection and violation reporting.
+=====================================================================
+ THREAT HUNTING PLAYBOOK
+ Red Hat Advanced Cluster Security (RHACS) / Cluster Observability
+ Operator (COO) / OpenShift
+ Date: 2026-12-17
+=====================================================================
+
+SCOPE
+-----
+CVE-2026-127925  RHACS operator privilege escalation (OLM role aggregation)  Critical 9.9
+CVE-2025-2843    COO MonitorStack privilege escalation                      High 8.8
+CVE-2026-10079   encoded-deployment-config label policy bypass             High 8.5
+CVE-2026-101124  Central gRPC accepts any sensor cert for cluster ops      High 7.8
+CVE-2026-9165    Unbounded GraphQL query depth on Central (DoS)            High 7.7
+CVE-2026-103314  SAML assertion replay on Central ACS endpoint            High 7.4
+CVE-2026-19278   M2M token exchange unanchored regex role mapping         Medium 6.8
+CVE-2026-4981    OAuth callback open redirect / content spoofing          Medium 5.4
+
+NOTE: These are Kubernetes / RBAC / auth logic flaws, not malware.
+No file hashes, C2 IPs, domains or YARA signatures exist. Hunting is
+behavioral, based on API audit logs, RHACS Central audit logs and
+router access logs.
+
+HUNT ORDER: H1 -> H3 -> H4 -> H2 -> H5 -> H6 -> H7 -> H8
+
+
+DATA SOURCES (QRadar log source names - rename to match yours)
+---------------------------------------------------------------
+OCP-Audit      OpenShift API server audit log
+               (labels in request bodies need audit profile WriteRequestBodies)
+RHACS-Central  RHACS Central audit log (syslog / audit log integration)
+OCP-Router     OpenShift router (HAProxy) access logs
+
+
+=====================================================================
+H1 - RHACS OPERATOR ESCALATION (CVE-2026-127925)
+=====================================================================
+HYPOTHESIS
+  A tenant with namespace edit rights created a SecuredCluster to get
+  the operator to deploy a Sensor ServiceAccount with cluster-wide
+  read access, then minted a token for it.
+
+CLI HUNT
+  # SecuredClusters outside stackrox
+  oc get securedclusters.platform.stackrox.io -A --no-headers | grep -v '^stackrox '
+
+  # Sensor SAs / deployments in tenant namespaces
+  oc get sa,deploy -A --no-headers | grep -i sensor | grep -v '^stackrox '
+
+  # ClusterRoleBindings pointing to sensor SAs outside stackrox
+  oc get clusterrolebinding -o json | jq -r '.items[] | .metadata.name as $n
+   | .subjects[]? | select(.kind=="ServiceAccount" and .namespace!="stackrox"
+   and (.name|test("sensor"))) | "\($n) -> \(.namespace)/\(.name)"'
+
+QRADAR - SecuredCluster created outside stackrox
+  SELECT DATEFORMAT(starttime,'yyyy-MM-dd HH:mm:ss') AS t,
+         username, sourceip, UTF8(payload) AS raw
+  FROM events
+  WHERE LOGSOURCENAME(logsourceid) ILIKE '%OCP-Audit%'
+    AND UTF8(payload) ILIKE '%securedclusters%'
+    AND UTF8(payload) ILIKE '%"verb":"create"%'
+    AND NOT UTF8(payload) ILIKE '%"namespace":"stackrox"%'
+  LAST 30 DAYS
+
+QRADAR - Token minted for a sensor SA outside stackrox
+  SELECT DATEFORMAT(starttime,'yyyy-MM-dd HH:mm:ss') AS t, UTF8(payload) AS raw
+  FROM events
+  WHERE LOGSOURCENAME(logsourceid) ILIKE '%OCP-Audit%'
+    AND UTF8(payload) ILIKE '%"subresource":"token"%'
+    AND UTF8(payload) ILIKE '%sensor%'
+    AND NOT UTF8(payload) ILIKE '%"namespace":"stackrox"%'
+  LAST 30 DAYS
+
+QRADAR - Tenant SA reading secrets cluster-wide (post-exploitation, H1 + H2)
+  SELECT DATEFORMAT(starttime,'yyyy-MM-dd HH:mm:ss') AS t, UTF8(payload) AS raw
+  FROM events
+  WHERE LOGSOURCENAME(logsourceid) ILIKE '%OCP-Audit%'
+    AND UTF8(payload) MATCHES '.*"verb":"(list|watch)".*'
+    AND UTF8(payload) MATCHES '.*"objectRef":\{"resource":"secrets"(?![^}]*"namespace").*'
+    AND UTF8(payload) MATCHES '.*"username":"system:serviceaccount:(?!openshift-|stackrox:|kube-).*'
+  LAST 30 DAYS
+
+BAD LOOKS LIKE
+  The full chain from one user / namespace:
+  SecuredCluster created -> token minted -> SA lists secrets cluster-wide.
+
+
+=====================================================================
+H2 - COO MONITORSTACK ESCALATION (CVE-2025-2843)
+=====================================================================
+HYPOTHESIS
+  A tenant created a MonitorStack so the operator made a ServiceAccount
+  bound to a ClusterRole, then impersonated it.
+
+CLI HUNT
+  oc get monitoringstacks.monitoring.rhobs -A
+
+  # Non-platform SAs bound cluster-wide
+  oc get clusterrolebinding -o json | jq -r '.items[] | .metadata.name as $n
+   | .subjects[]? | select(.kind=="ServiceAccount" and (.namespace|test("^(openshift-|kube-)")|not))
+   | "\($n) -> \(.namespace)/\(.name)"'
+
+QRADAR - MonitoringStack created by non-system user
+  SELECT DATEFORMAT(starttime,'yyyy-MM-dd HH:mm:ss') AS t,
+         username, UTF8(payload) AS raw
+  FROM events
+  WHERE LOGSOURCENAME(logsourceid) ILIKE '%OCP-Audit%'
+    AND UTF8(payload) ILIKE '%monitoringstacks%'
+    AND UTF8(payload) ILIKE '%"verb":"create"%'
+    AND NOT UTF8(payload) ILIKE '%"username":"system:%'
+  LAST 30 DAYS
+
+BAD LOOKS LIKE
+  A MonitorStack in a tenant namespace whose SA then makes cluster-scope
+  API calls or reads secrets in other namespaces (see secrets query in H1).
+
+
+=====================================================================
+H3 - LABEL BYPASS (CVE-2026-10079)
+=====================================================================
+HYPOTHESIS
+  A user set openshift.io/encoded-deployment-config to "null" to hide
+  workloads from ACS deploy-time enforcement and violation reporting.
+
+CLI HUNT
+  oc get deploy -A -o json | jq -r '.items[]
+   | select(.metadata.labels["openshift.io/encoded-deployment-config"]!=null
+     or .spec.template.metadata.labels["openshift.io/encoded-deployment-config"]!=null)
+   | "\(.metadata.namespace)/\(.metadata.name) by \(.metadata.managedFields[0].manager)"'
+
+QRADAR
+  SELECT DATEFORMAT(starttime,'yyyy-MM-dd HH:mm:ss') AS t,
+         username, UTF8(payload) AS raw
+  FROM events
+  WHERE LOGSOURCENAME(logsourceid) ILIKE '%OCP-Audit%'
+    AND UTF8(payload) ILIKE '%"resource":"deployments"%'
+    AND UTF8(payload) MATCHES '.*"verb":"(create|update|patch)".*'
+    AND UTF8(payload) ILIKE '%encoded-deployment-config%'
+  LAST 30 DAYS
+
+BAD LOOKS LIKE
+  Label present on workloads that were never DeploymentConfigs,
+  especially privileged / hostPath pods or unusual images.
+  Workloads running in the cluster but missing from the ACS inventory.
+
+
+=====================================================================
+H4 - CROSS-CLUSTER SENSOR CERT ABUSE (CVE-2026-101124)
+=====================================================================
+HYPOTHESIS
+  A stolen sensor certificate or init bundle was used to enumerate,
+  modify or delete other clusters or change policy collections.
+
+CLI HUNT
+  # Cluster inventory + last contact (diff against a known baseline)
+  curl -sk -H "Authorization: Bearer $ROX_API_TOKEN" https://$CENTRAL/v1/clusters \
+   | jq -r '.clusters[] | "\(.name)\t\(.id)\t\(.healthStatus.lastContact)"'
+
+  # Init bundles: creator, date, clusters using them
+  curl -sk -H "Authorization: Bearer $ROX_API_TOKEN" https://$CENTRAL/v1/cluster-init/init-bundles \
+   | jq -r '.items[] | "\(.name)\t\(.createdBy.id)\t\(.createdAt)\t\(.impactedClusters|length)"'
+
+QRADAR - Cluster / collection changes from a sensor identity
+  SELECT DATEFORMAT(starttime,'yyyy-MM-dd HH:mm:ss') AS t,
+         sourceip, UTF8(payload) AS raw
+  FROM events
+  WHERE LOGSOURCENAME(logsourceid) ILIKE '%RHACS-Central%'
+    AND UTF8(payload) MATCHES '.*(DeleteCluster|PutCluster|UpdateCluster|CollectionService).*'
+    AND UTF8(payload) ILIKE '%sensor%'
+  LAST 30 DAYS
+
+BAD LOOKS LIKE
+  Clusters deleted or renamed unexpectedly; policy collections edited
+  with no matching user action; init bundle used from an IP outside
+  your cluster egress ranges.
+
+
+=====================================================================
+H5 - SAML REPLAY (CVE-2026-103314)
+=====================================================================
+HYPOTHESIS
+  A captured, unexpired SAML response was replayed to obtain extra
+  Central tokens.
+
+QRADAR - One user, multiple source IPs
+  SELECT username, COUNT(DISTINCT sourceip) AS ips, COUNT(*) AS logins
+  FROM events
+  WHERE LOGSOURCENAME(logsourceid) ILIKE '%RHACS-Central%'
+    AND UTF8(payload) ILIKE '%saml%'
+  GROUP BY username
+  HAVING ips > 1
+  LAST 24 HOURS
+
+QRADAR - Burst of ACS hits per source
+  SELECT sourceip, COUNT(*) AS hits
+  FROM events
+  WHERE LOGSOURCENAME(logsourceid) ILIKE '%OCP-Router%'
+    AND UTF8(payload) ILIKE '%/sso/providers/saml%'
+  GROUP BY sourceip
+  HAVING hits > 5
+  LAST 15 MINUTES
+
+BAD LOOKS LIKE
+  Same user getting Central tokens from 2+ IPs within minutes, or more
+  Central sessions than IdP logins for that user.
+
+
+=====================================================================
+H6 - M2M ROLE MAPPING ABUSE (CVE-2026-19278)
+=====================================================================
+HYPOTHESIS
+  A token whose claim value is a superstring of a configured pattern
+  received unintended Central roles.
+
+CLI HUNT
+  curl -sk -H "Authorization: Bearer $ROX_API_TOKEN" https://$CENTRAL/v1/auth/m2m \
+   | jq -r '.configs[] | .issuer as $i | .mappings[]
+     | "\($i)\t\(.key)\t\(.valueExpression)\t\(.role)"'
+
+BAD LOOKS LIKE
+  valueExpression without ^...$ (especially on Admin roles), plus token
+  exchanges in Central audit logs from repos, branches or subjects you
+  don't recognize.
+
+
+=====================================================================
+H7 - GRAPHQL DOS (CVE-2026-9165)
+=====================================================================
+CLI HUNT
+  oc get pods -n stackrox -l app=central \
+   -o custom-columns=NAME:.metadata.name,RESTARTS:.status.containerStatuses[0].restartCount
+
+QRADAR
+  SELECT sourceip, COUNT(*) AS hits
+  FROM events
+  WHERE LOGSOURCENAME(logsourceid) ILIKE '%OCP-Router%'
+    AND UTF8(payload) ILIKE '%/api/graphql%'
+  GROUP BY sourceip
+  HAVING hits > 200
+  LAST 10 MINUTES
+
+BAD LOOKS LIKE
+  Central restarts / OOMKills that line up with bursts to /api/graphql
+  from one API token or IP. Tune the threshold to your baseline.
+
+
+=====================================================================
+H8 - OAUTH OPEN REDIRECT (CVE-2026-4981)
+=====================================================================
+QRADAR
+  SELECT DATEFORMAT(starttime,'yyyy-MM-dd HH:mm:ss') AS t,
+         sourceip, UTF8(payload) AS raw
+  FROM events
+  WHERE LOGSOURCENAME(logsourceid) ILIKE '%OCP-Router%'
+    AND UTF8(payload) ILIKE '%error_uri=%'
+    AND NOT UTF8(payload) ILIKE '%error_uri=https%3A%2F%2Fyour-domain.com%'
+  LAST 30 DAYS
+
+BAD LOOKS LIKE
+  error_uri pointing to external domains, especially arriving via
+  emailed links. Also search the mail gateway for links to your Central
+  host that contain error_uri.
+
+
+=====================================================================
+NOTES
+=====================================================================
+- Payload MATCHES queries are slow at volume. Once validated, extract
+  verb / resource / namespace / username as JSON custom properties
+  and rewrite the filters on those.
+- Validate RHACS endpoint paths and log formats against your own
+  Central version before alerting.
+- Replace your-domain.com, log source names and thresholds with
+  your environment's values.
+=====================================================================
