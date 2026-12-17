@@ -273,3 +273,5 @@ NOTES
 - Replace your-domain.com, log source names and thresholds with
   your environment's values.
 =====================================================================
+
+  AND UTF8(payload) ILIKE '%"resource":"securedclusters"%'
