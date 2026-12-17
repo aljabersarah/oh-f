@@ -22,3 +22,17 @@ WHERE LOGSOURCETYPENAME(devicetype) ILIKE '%openshift%'
   )
 ORDER BY starttime ASC
 LAST 90 DAYS
+
+
+
+SELECT username, COUNT(*) AS reads,
+       MIN(DATEFORMAT(starttime,'yyyy-MM-dd HH:mm')) AS first_seen
+FROM events
+WHERE "API Path" MATCHES '^/api/v1/secrets(\?.*)?$'
+  AND NOT username ILIKE 'system:serviceaccount:openshift-%'
+  AND NOT username ILIKE 'system:serviceaccount:kube-%'
+  AND NOT username ILIKE 'system:serviceaccount:stackrox:%'
+  AND NOT username ILIKE 'system:node:%'
+GROUP BY username
+ORDER BY reads DESC
+LAST 30 DAYS
