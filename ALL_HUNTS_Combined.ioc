@@ -1,0 +1,558 @@
+<?xml version="1.0" encoding="us-ascii"?>
+<ioc xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" id="00cb0236-b05c-4fb8-9bba-68599807051e" last-modified="2026-12-18T00:00:00" xmlns="http://schemas.mandiant.com/2010/ioc">
+  <short_description>ALL HUNTS - RHACS / COO / OpenShift / Java / PHP (Dec 2026)</short_description>
+  <description>Combined hunting IOC: Java and PHP RCE post-exploitation (shell spawn, recon/download, sendmail injection CVE-2026-128988), OpenShift/RHACS CLI abuse (CVE-2026-127925 sensor token, CVE-2026-10079 label bypass, SecuredCluster/MonitoringStack creation CVE-2025-2843), RHACS init bundle files (CVE-2026-101124), PHP-FPM sample status page (CVE-2026-150387), PHP/JSP files in upload or temp folders. Any one branch matching = hit. Behavioral indicators - baseline and triage each hit; a hit is not proof of compromise.</description>
+  <authored_by>SOC Threat Hunting</authored_by>
+  <authored_date>2026-12-18T00:00:00</authored_date>
+  <links />
+  <definition>
+    <Indicator operator="OR" id="0421ecd0-74b3-4506-abcd-63c7400e7e71">
+    <!-- 01: Java process spawning a shell -->
+    <Indicator operator="AND" id="296c9fa0-1508-4866-a03c-67a47ba3ee16">
+    <Indicator operator="OR" id="f1474960-9081-4cb0-996d-5001f0a9c838">
+          <IndicatorItem id="fac9e888-b914-4582-9e9a-9eb62233d281" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">java</Content>
+          </IndicatorItem>
+          <IndicatorItem id="8b8d82b3-337b-4efd-bbf6-f399cdbb52b6" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">java.exe</Content>
+          </IndicatorItem>
+          <IndicatorItem id="6dca764a-d937-400d-9bc9-b0037e65aeb6" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">javaw.exe</Content>
+          </IndicatorItem>
+    </Indicator>
+    <Indicator operator="OR" id="7230e1da-cef8-4da1-92e1-96b9ba72ea80">
+          <IndicatorItem id="88b57ef5-03e8-4f13-a2cc-91e5684ccf00" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">sh</Content>
+          </IndicatorItem>
+          <IndicatorItem id="b5ae8a11-f10f-4f9e-b946-b031301fed34" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">bash</Content>
+          </IndicatorItem>
+          <IndicatorItem id="8d748b73-2ffc-4b8a-9f6a-31434f62a36d" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">dash</Content>
+          </IndicatorItem>
+          <IndicatorItem id="f20b1b54-e471-4bc5-965e-43f2e602002f" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">ash</Content>
+          </IndicatorItem>
+          <IndicatorItem id="dd776109-d0f1-44fd-96ae-c247d61361e0" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">zsh</Content>
+          </IndicatorItem>
+          <IndicatorItem id="49f98d3e-2993-49e0-bdf7-fa219f067c76" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">ksh</Content>
+          </IndicatorItem>
+          <IndicatorItem id="4faa60d1-6b8a-4f02-b735-ea2f4eb8b498" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">cmd.exe</Content>
+          </IndicatorItem>
+          <IndicatorItem id="48e06e39-a507-479b-bda1-e23275eadc3d" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">powershell.exe</Content>
+          </IndicatorItem>
+          <IndicatorItem id="61e61d4e-565e-408f-9ecb-8328f56e0bcd" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">pwsh.exe</Content>
+          </IndicatorItem>
+    </Indicator>
+    </Indicator>
+    <!-- 02: Java-spawned shell running recon or download tools -->
+    <Indicator operator="AND" id="5a6b1260-76ff-4ba6-9b57-31667fb4246d">
+    <Indicator operator="OR" id="b9b18f92-60b9-4b87-8ff5-94fb1e2d6791">
+          <IndicatorItem id="ecafad20-74c7-45f8-902d-98e5f34afbc8" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">java</Content>
+          </IndicatorItem>
+          <IndicatorItem id="22d15b03-6bce-4ca4-8426-1b3c32801973" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">java.exe</Content>
+          </IndicatorItem>
+          <IndicatorItem id="b50b2086-9c64-4f7b-9dbc-1da77ba26335" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">javaw.exe</Content>
+          </IndicatorItem>
+    </Indicator>
+    <Indicator operator="OR" id="997cc852-e559-4139-9928-3f0b5f8971cb">
+          <IndicatorItem id="122f338d-49ad-4898-9553-2500334fffe7" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">curl</Content>
+          </IndicatorItem>
+          <IndicatorItem id="f7eb9832-1c90-4344-8b54-1d345829209c" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">wget</Content>
+          </IndicatorItem>
+          <IndicatorItem id="409d5e7a-d90e-4e8e-80d9-33bdd63e7953" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">base64</Content>
+          </IndicatorItem>
+          <IndicatorItem id="fcdec726-a5c1-45c0-af5e-0bcbca3758c7" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">/dev/tcp</Content>
+          </IndicatorItem>
+          <IndicatorItem id="6c8c2590-1608-47e4-af89-4f3c453a994a" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">whoami</Content>
+          </IndicatorItem>
+          <IndicatorItem id="c4a6dbfd-ee02-494e-abb4-1a2ece8f4ad8" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">uname -a</Content>
+          </IndicatorItem>
+          <IndicatorItem id="82911ff6-f064-444c-9dbd-2a0a716961ce" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">/etc/passwd</Content>
+          </IndicatorItem>
+          <IndicatorItem id="7926d926-d10d-4060-8985-cdb8028a2e10" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">-enc</Content>
+          </IndicatorItem>
+          <IndicatorItem id="357fba71-5a62-4ff6-ba0a-f16e83ec4600" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">Invoke-WebRequest</Content>
+          </IndicatorItem>
+          <IndicatorItem id="706049e3-f7cd-455c-b90d-bef44d52df5b" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">chmod +x</Content>
+          </IndicatorItem>
+    </Indicator>
+    </Indicator>
+    <!-- 03: PHP / web server spawning a shell -->
+    <Indicator operator="AND" id="2264a319-8f3b-4992-935a-091985ba86d2">
+    <Indicator operator="OR" id="62ea3feb-7769-45ae-879f-5ed1391c8746">
+          <IndicatorItem id="87bc96a3-072b-40de-abdc-4479fdc781ce" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">php-fpm</Content>
+          </IndicatorItem>
+          <IndicatorItem id="5aae9981-3264-4450-8265-5af1757b4fc4" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">php-cgi</Content>
+          </IndicatorItem>
+          <IndicatorItem id="9a946deb-0b97-4fb3-a6be-6f556f13a100" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">php</Content>
+          </IndicatorItem>
+          <IndicatorItem id="b20b43df-067a-41a6-92ad-c67693931d65" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">httpd</Content>
+          </IndicatorItem>
+          <IndicatorItem id="a0f1e7c9-a2f8-454a-89e8-7f4f898c2ebe" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">apache2</Content>
+          </IndicatorItem>
+          <IndicatorItem id="a39e6763-9126-4924-80c2-68259c699a99" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">lsphp</Content>
+          </IndicatorItem>
+          <IndicatorItem id="54f7d286-e441-4d49-a785-cb522eb8f546" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">frankenphp</Content>
+          </IndicatorItem>
+          <IndicatorItem id="7a3c89ca-c6e6-4152-a709-2afa790b7150" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">php-cgi.exe</Content>
+          </IndicatorItem>
+    </Indicator>
+    <Indicator operator="OR" id="c6c6da84-621b-49bc-b9ed-2b095622b3bd">
+          <IndicatorItem id="7a8fc15d-a018-4175-832e-e5863a0e5a03" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">sh</Content>
+          </IndicatorItem>
+          <IndicatorItem id="097e1f4b-e089-4820-8c3e-1a0ce4566a02" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">bash</Content>
+          </IndicatorItem>
+          <IndicatorItem id="f09cb79f-62e2-4721-94cc-3d2e38525680" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">dash</Content>
+          </IndicatorItem>
+          <IndicatorItem id="2fb80bd3-bf17-4aa3-8e61-058c7e40f319" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">ash</Content>
+          </IndicatorItem>
+          <IndicatorItem id="c7172918-6256-463f-b717-2bc5d78a1585" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">zsh</Content>
+          </IndicatorItem>
+          <IndicatorItem id="dc5ca157-5b49-492e-98cd-9ec0c7938739" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">ksh</Content>
+          </IndicatorItem>
+          <IndicatorItem id="e485f123-3cc7-45ba-8fe1-521257901d9f" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">cmd.exe</Content>
+          </IndicatorItem>
+          <IndicatorItem id="87a02959-c2b0-4ecc-875f-0eaa14d86f06" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">powershell.exe</Content>
+          </IndicatorItem>
+          <IndicatorItem id="2e0d78db-322a-40ba-9210-4e82b4d9e66c" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">pwsh.exe</Content>
+          </IndicatorItem>
+    </Indicator>
+    </Indicator>
+    <!-- 04: PHP-spawned shell running recon or download tools -->
+    <Indicator operator="AND" id="6d47a14e-be52-43cd-83b9-0beae0c98488">
+    <Indicator operator="OR" id="40d3f57b-541d-42db-8435-dc314f2b8047">
+          <IndicatorItem id="a9c4c2d0-8969-4824-ab2c-76aa74ed3fd9" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">php-fpm</Content>
+          </IndicatorItem>
+          <IndicatorItem id="4fc42b5a-cace-4eac-ae8a-3d3806a221d8" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">php-cgi</Content>
+          </IndicatorItem>
+          <IndicatorItem id="e9f96f4d-3be8-400f-b227-d8574c3a0c87" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">httpd</Content>
+          </IndicatorItem>
+          <IndicatorItem id="dcb81ac3-38bd-4e8e-81db-7978dc4feeae" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">apache2</Content>
+          </IndicatorItem>
+          <IndicatorItem id="937a30e7-05a4-4d7b-8632-3ff0331df5b7" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">lsphp</Content>
+          </IndicatorItem>
+          <IndicatorItem id="b33ee02f-77f6-40f1-b05e-8c162f49c8da" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">frankenphp</Content>
+          </IndicatorItem>
+    </Indicator>
+    <Indicator operator="OR" id="e887e3e0-d663-4164-a8d0-7e8246daac5e">
+          <IndicatorItem id="6763e64e-4326-4bdb-a970-cc231e2c5ff4" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">curl</Content>
+          </IndicatorItem>
+          <IndicatorItem id="f8739297-bab3-4fb6-aca0-1a63f685c5e6" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">wget</Content>
+          </IndicatorItem>
+          <IndicatorItem id="57b8d477-2cc8-4c3d-8880-f8d0bf37291c" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">base64</Content>
+          </IndicatorItem>
+          <IndicatorItem id="101bfeb0-6224-4d35-81ab-98c0bd9d8b95" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">/dev/tcp</Content>
+          </IndicatorItem>
+          <IndicatorItem id="68f3d09b-4066-4860-9e09-936c93b0b7a7" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">whoami</Content>
+          </IndicatorItem>
+          <IndicatorItem id="32099b74-a555-4ba5-b1bc-cc76f5da7873" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">uname -a</Content>
+          </IndicatorItem>
+          <IndicatorItem id="f3572dd7-2205-4f02-8a9d-e2a1c1ffd173" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">/etc/passwd</Content>
+          </IndicatorItem>
+          <IndicatorItem id="e8f11da4-1e69-4466-96f1-652cdb518eb1" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">chmod +x</Content>
+          </IndicatorItem>
+          <IndicatorItem id="cc121ffc-99ef-453f-a1ec-46a4951db91b" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">nc -e</Content>
+          </IndicatorItem>
+          <IndicatorItem id="3cef8cc6-b917-4e82-ac0d-04486d7a5a91" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">python -c</Content>
+          </IndicatorItem>
+    </Indicator>
+    </Indicator>
+    <!-- 05: sendmail launched by PHP with shell metacharacters -->
+    <Indicator operator="AND" id="8968ba26-feb3-4514-9da3-6de48186301f">
+    <Indicator operator="OR" id="9bb4da3f-9485-4aa3-a224-98017319a072">
+          <IndicatorItem id="050eefae-0ce5-40d8-b3bd-69b1bd2d1c22" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">php-fpm</Content>
+          </IndicatorItem>
+          <IndicatorItem id="c60b89be-7ebc-4681-9b95-20e64d4e70cf" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">php-cgi</Content>
+          </IndicatorItem>
+          <IndicatorItem id="bc5b2cff-6d7f-47cc-921a-7fdd387db9d4" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">httpd</Content>
+          </IndicatorItem>
+          <IndicatorItem id="427e3e4d-e625-462e-979b-de45f6b0e9c0" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">apache2</Content>
+          </IndicatorItem>
+          <IndicatorItem id="f58a8a41-23f9-4a22-bc2e-12db4b212486" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">php</Content>
+          </IndicatorItem>
+          <IndicatorItem id="b8cc72eb-bbf5-4383-b0f2-a407d753a086" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/parentname" type="mir" />
+            <Content type="string">sh</Content>
+          </IndicatorItem>
+    </Indicator>
+    <Indicator operator="OR" id="b878599e-22ea-441c-94cd-d2784487db51">
+          <IndicatorItem id="f8f841f2-d59e-4bdb-ae15-fcd85c62ff3d" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">sendmail</Content>
+          </IndicatorItem>
+          <IndicatorItem id="683171af-97ee-4dea-aca8-7011e821d020" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">sendmail.postfix</Content>
+          </IndicatorItem>
+          <IndicatorItem id="78f721b2-d08c-4373-a41d-da8fa82c03de" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">exim</Content>
+          </IndicatorItem>
+          <IndicatorItem id="63e5ff13-eed3-4634-96e0-436d2fb50134" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">msmtp</Content>
+          </IndicatorItem>
+    </Indicator>
+    <Indicator operator="OR" id="9f4e819b-da61-49a8-9fd0-3d96c59ff793">
+          <IndicatorItem id="cc957cbb-4032-43d8-8f0b-ce0f58906b1f" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">`</Content>
+          </IndicatorItem>
+          <IndicatorItem id="303eb1d4-def2-4cfa-b4ad-c5d10c28544c" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">$(</Content>
+          </IndicatorItem>
+          <IndicatorItem id="a750f934-b50f-4ab3-9a0d-84ae2660e25c" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">;</Content>
+          </IndicatorItem>
+          <IndicatorItem id="1577251b-b9e7-4284-987d-d65a24255c8d" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">|</Content>
+          </IndicatorItem>
+          <IndicatorItem id="43477a6e-132a-49ce-b252-f55df0a0e185" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">&amp;&amp;</Content>
+          </IndicatorItem>
+          <IndicatorItem id="55e17174-a775-4bc9-8de1-a113d81b8f0d" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">-X</Content>
+          </IndicatorItem>
+          <IndicatorItem id="5c27cc98-1da6-4de2-bb91-0cc8807be3ab" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">-C</Content>
+          </IndicatorItem>
+    </Indicator>
+    </Indicator>
+    <!-- 06: oc/kubectl minting a sensor ServiceAccount token -->
+    <Indicator operator="AND" id="d0b0cf05-308b-45bb-b9ba-f4adf541c968">
+    <Indicator operator="OR" id="790c6924-2a6d-439e-99d3-b66e287d5268">
+          <IndicatorItem id="ea1ce139-a651-4601-9693-c8b8ac072d58" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">oc</Content>
+          </IndicatorItem>
+          <IndicatorItem id="0ab73c1d-cffe-4b67-a59f-147b2dc1af18" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">oc.exe</Content>
+          </IndicatorItem>
+          <IndicatorItem id="82c562cc-58fd-46a1-a660-40fa549da087" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">kubectl</Content>
+          </IndicatorItem>
+          <IndicatorItem id="1eb82d40-2822-4a12-b05c-fa0a3875acad" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">kubectl.exe</Content>
+          </IndicatorItem>
+    </Indicator>
+          <IndicatorItem id="32a116f5-b57b-4b90-9835-1666afad135f" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">create token</Content>
+          </IndicatorItem>
+          <IndicatorItem id="16943927-f84e-4fc7-bf06-5e4e10f4c151" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">sensor</Content>
+          </IndicatorItem>
+    </Indicator>
+    <!-- 07: oc/kubectl setting encoded-deployment-config label -->
+    <Indicator operator="AND" id="49488cb3-2ae7-4d50-9478-9d796307f31d">
+    <Indicator operator="OR" id="0fced5cb-6438-4ea7-92a4-20602d5b8570">
+          <IndicatorItem id="1fca9b0d-8f82-4e95-b51a-e201ee36457c" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">oc</Content>
+          </IndicatorItem>
+          <IndicatorItem id="77f1c3b7-458e-41e8-8e1e-a49cb07abbd6" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">oc.exe</Content>
+          </IndicatorItem>
+          <IndicatorItem id="8ff12833-d690-4e13-ab5f-19965bd7710f" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">kubectl</Content>
+          </IndicatorItem>
+          <IndicatorItem id="eb8a0de2-9b2f-4d0f-a4f1-f9b896a6d9aa" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">kubectl.exe</Content>
+          </IndicatorItem>
+    </Indicator>
+          <IndicatorItem id="d13f6335-cdad-4fa7-af8d-ddb7917f4b22" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">encoded-deployment-config</Content>
+          </IndicatorItem>
+    </Indicator>
+    <!-- 08: oc/kubectl creating SecuredCluster or MonitoringStack -->
+    <Indicator operator="AND" id="6a1f30e1-225c-4f14-9881-401aa4d91b6f">
+    <Indicator operator="OR" id="b772e39f-4872-4d13-b345-3df09c642cf4">
+          <IndicatorItem id="3030a04d-dee3-40a0-8422-cba453809be9" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">oc</Content>
+          </IndicatorItem>
+          <IndicatorItem id="56302ffd-00a7-478c-8da0-37646238bbec" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">oc.exe</Content>
+          </IndicatorItem>
+          <IndicatorItem id="530bbcb3-b344-4c40-b4cd-0a1b3ec58b54" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">kubectl</Content>
+          </IndicatorItem>
+          <IndicatorItem id="188613f9-b368-42f3-b1d2-8611d17ae9d5" condition="is">
+            <Context document="ProcessItem" search="ProcessItem/name" type="mir" />
+            <Content type="string">kubectl.exe</Content>
+          </IndicatorItem>
+    </Indicator>
+    <Indicator operator="OR" id="4f1b5186-68a5-4857-9639-59268c92f2fc">
+          <IndicatorItem id="129593f2-3ad3-4c53-9722-52ea810f46be" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">securedcluster</Content>
+          </IndicatorItem>
+          <IndicatorItem id="b2632f71-5431-4293-b034-c5413162643f" condition="contains">
+            <Context document="ProcessItem" search="ProcessItem/arguments" type="mir" />
+            <Content type="string">monitoringstack</Content>
+          </IndicatorItem>
+    </Indicator>
+    </Indicator>
+    <!-- 09: RHACS init bundle file on an endpoint -->
+    <Indicator operator="OR" id="a0e35f90-6cd5-421b-b1c1-8952bec13e01">
+          <IndicatorItem id="0dbe1aee-05e1-4d0b-bd70-dac85645f3e3" condition="contains">
+            <Context document="FileItem" search="FileItem/FileName" type="mir" />
+            <Content type="string">init-bundle</Content>
+          </IndicatorItem>
+          <IndicatorItem id="b73d1e82-e172-43ab-9350-48652bb681c2" condition="contains">
+            <Context document="FileItem" search="FileItem/FileName" type="mir" />
+            <Content type="string">cluster-init</Content>
+          </IndicatorItem>
+          <IndicatorItem id="99025285-38e0-484f-a039-ff10431caee6" condition="contains">
+            <Context document="FileItem" search="FileItem/FileName" type="mir" />
+            <Content type="string">sensor-tls</Content>
+          </IndicatorItem>
+    </Indicator>
+    <!-- 10: PHP-FPM sample status page copied into a web root -->
+    <Indicator operator="AND" id="5d7bfd52-f230-450d-ba94-ec8f0d9664b6">
+          <IndicatorItem id="0ccd7000-5501-4171-a6c3-f2d7dcefe294" condition="is">
+            <Context document="FileItem" search="FileItem/FileName" type="mir" />
+            <Content type="string">status.html</Content>
+          </IndicatorItem>
+    <Indicator operator="OR" id="811197da-3616-4a13-8ca7-85f5105b3fec">
+          <IndicatorItem id="f5148f20-5a2f-4fc3-877d-28100edd8149" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">/var/www</Content>
+          </IndicatorItem>
+          <IndicatorItem id="28da2adb-7d53-40f1-b81b-5deafe0714b3" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">htdocs</Content>
+          </IndicatorItem>
+          <IndicatorItem id="2f38fd7a-ff6c-4e74-8f71-1f395f592e91" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">public_html</Content>
+          </IndicatorItem>
+          <IndicatorItem id="d0dd9d03-8c96-4282-b1dc-a51d74465aa8" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">/srv/www</Content>
+          </IndicatorItem>
+          <IndicatorItem id="970f2e2d-5b30-49b5-bdfb-ca790bf0ecf3" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">/usr/share/nginx</Content>
+          </IndicatorItem>
+    </Indicator>
+    </Indicator>
+    <!-- 11: PHP script in upload or temp directory (possible webshell) -->
+    <Indicator operator="AND" id="91d7dca6-1bf2-4e26-9df1-04e158f40f49">
+    <Indicator operator="OR" id="85a7809f-52b2-4f8b-bab6-d2eb7eef8b0f">
+          <IndicatorItem id="5f0896df-814a-4bfa-95df-24080a3d8d27" condition="is">
+            <Context document="FileItem" search="FileItem/FileExtension" type="mir" />
+            <Content type="string">php</Content>
+          </IndicatorItem>
+          <IndicatorItem id="b8c6e87a-32c7-44f6-b145-9721bf908ebb" condition="is">
+            <Context document="FileItem" search="FileItem/FileExtension" type="mir" />
+            <Content type="string">phtml</Content>
+          </IndicatorItem>
+          <IndicatorItem id="7f4de1c8-0857-490f-9817-2060d0a509db" condition="is">
+            <Context document="FileItem" search="FileItem/FileExtension" type="mir" />
+            <Content type="string">phar</Content>
+          </IndicatorItem>
+          <IndicatorItem id="988df49c-d0a7-4229-ae76-56b689689c8a" condition="is">
+            <Context document="FileItem" search="FileItem/FileExtension" type="mir" />
+            <Content type="string">php5</Content>
+          </IndicatorItem>
+          <IndicatorItem id="3728ff10-8b78-45e9-8302-d59bdf61b457" condition="is">
+            <Context document="FileItem" search="FileItem/FileExtension" type="mir" />
+            <Content type="string">php7</Content>
+          </IndicatorItem>
+    </Indicator>
+    <Indicator operator="OR" id="6d56b160-0745-4af2-a8b9-5f378f100ff9">
+          <IndicatorItem id="85c99ffd-74fd-427b-98d4-ce82ca122cb5" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">/uploads/</Content>
+          </IndicatorItem>
+          <IndicatorItem id="bc63b672-dca9-424d-8899-f6bab54b3f27" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">/upload/</Content>
+          </IndicatorItem>
+          <IndicatorItem id="30e35f31-2aff-49e1-9921-5d23bfdf305b" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">/tmp/</Content>
+          </IndicatorItem>
+          <IndicatorItem id="a712437b-fd76-44d6-b8cd-86caca2b6072" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">/dev/shm/</Content>
+          </IndicatorItem>
+          <IndicatorItem id="707d1d5c-8b5c-4c94-b428-f35398cf8478" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">/var/tmp/</Content>
+          </IndicatorItem>
+          <IndicatorItem id="4b519488-acd3-4c5d-a397-f8f0c51fe896" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">/cache/</Content>
+          </IndicatorItem>
+          <IndicatorItem id="1d719f36-917d-4795-adf0-242c6b8f208e" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">/images/</Content>
+          </IndicatorItem>
+    </Indicator>
+    </Indicator>
+    <!-- 12: JSP file in Tomcat work/temp or upload folder (possible webshell) -->
+    <Indicator operator="AND" id="ff3d0d67-f0b1-42b4-8fca-009404dcbbee">
+          <IndicatorItem id="be9dab19-31ee-4f40-9153-b98dcf38708c" condition="is">
+            <Context document="FileItem" search="FileItem/FileExtension" type="mir" />
+            <Content type="string">jsp</Content>
+          </IndicatorItem>
+    <Indicator operator="OR" id="6be34dfd-ac7b-44a9-b2d5-d1c27b82d61a">
+          <IndicatorItem id="46480904-778b-4a4c-852f-cc18b79dfac3" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">/work/</Content>
+          </IndicatorItem>
+          <IndicatorItem id="207f52f2-60f0-4eb9-8cb2-f05ce0794d42" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">/temp/</Content>
+          </IndicatorItem>
+          <IndicatorItem id="422a048a-b3df-4f41-b446-cb7e72f2deb1" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">/tmp/</Content>
+          </IndicatorItem>
+          <IndicatorItem id="cc94c92b-9f67-456f-92ee-a60f0cef9b06" condition="contains">
+            <Context document="FileItem" search="FileItem/FullPath" type="mir" />
+            <Content type="string">/uploads/</Content>
+          </IndicatorItem>
+    </Indicator>
+    </Indicator>
+    </Indicator>
+  </definition>
+</ioc>
