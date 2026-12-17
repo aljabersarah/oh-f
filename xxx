@@ -57,3 +57,8 @@ AND (
 )
 ORDER BY starttime ASC
 LAST 90 DAYS
+
+
+Parameter	Operator	Value
+API Path (custom)	Matches Regex	/serviceaccounts/[^/]*sensor[^/]*/token
+API Path (custom)	Does not contain	/namespaces/stackrox/
