@@ -1,2 +1,10 @@
-index=test url="x" earliest=-15d@d latest=now
-| stats count AS total_requests
+CVE	Flaw	Severity	Description
+CVE-2026-101124	Central's gRPC services accept any valid sensor certificate for sensitive methods such as cluster update and delete. They do not bind the request to the certificate's cluster identity (CWE-863).	High, CVSS 7.8	The attacker holds a sensor certificate or init bundle from one secured cluster. They can then enumerate, modify or delete other clusters on the same Central and change policy collections.
+CVE-2026-127925	rhacs-operator privilege escalation through OLM role aggregation (CWE-266).	Critical, CVSS 9.9	A user with namespace edit rights creates a SecuredCluster resource. The operator deploys a broadly privileged service account, and the user mints a token with cluster-wide read access.
+CVE-2026-4981	The login OAuth callback accepts unvalidated error and error_uri parameters. This allows content spoofing and an open redirect.	Medium, 5.4	Unauthenticated remote attacker with a crafted URL. This is the only flaw here that needs no prior access.
+CVE-2026-103314	The Central SAML ACS endpoint keeps no used assertion IDs, so a signed response can be replayed (CWE-294).	High, CVSS 7.4	The attacker obtains a valid, unexpired SAML response and replays it to get distinct Central tokens…
+CVE-2026-114236	ApplyLayer/ApplyUncompressedLayer resource consumption.	low	Local attack. No exploit available.
+CVE-2026-9165	Unbounded GraphQL query depth on Central (CWE-400).	High, CVSS 7.7	An authenticated user with an API token causes denial of service of the management plane.
+CVE-2026-19519	claircore reachable assertion.	low	Remote. No exploit available.
+CVE-2026-19278	Auth machine-to-machine token exchange uses unanchored regular expressions in role mappings.	Medium, 6.8	The attacker holds a valid OIDC token whose claim value is a superstring of a configured pattern. They gain unintended roles.
+CVE-2026-10079	Setting the openshift.io/encoded-deployment-config label to "null" makes ACS treat the workload as having an empty identity in namespace "default". This bypasses deploy-time policy enforcement.	High, CVSS 8.5	A user who can create Deployments evades detection and violation reporting.
