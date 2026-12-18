@@ -1,65 +1,128 @@
-SELECT
-  DATEFORMAT(starttime,'yyyy-MM-dd HH:mm:ss') AS t,
-  CASE
-    WHEN "API Path" ILIKE '%/securedclusters%'            THEN '1-SecuredCluster created outside stackrox'
-    WHEN "API Path" ILIKE '%/clusterrolebindings%'        THEN '3-Cluster role bound to sensor'
-    WHEN "API Path" MATCHES '.*/serviceaccounts/[^/]*sensor[^/]*/token.*' THEN '4-Sensor token minted'
-    WHEN "API Path" MATCHES '.*/(serviceaccounts|deployments).*' THEN '2-Sensor deployed outside stackrox'
-    WHEN "API Path" MATCHES '^/api/v1/secrets(\?.*)?$'    THEN '5a-Secrets read cluster-wide'
-    WHEN "API Path" ILIKE '%/secrets%'                    THEN '5b-Sensor SA reading secrets'
-    ELSE 'other'
-  END AS stage,
-  CASE
-    WHEN UTF8(payload) MATCHES '.*"code":20[0-9].*' THEN 'SUCCESS'
-    WHEN UTF8(payload) MATCHES '.*"code":40[13].*'  THEN 'DENIED'
-    ELSE '-'
-  END AS result,
-  username, sourceip, "API Path"
-FROM events
-WHERE (LOGSOURCETYPENAME(devicetype) ILIKE '%openshift%'
-    OR LOGSOURCETYPENAME(devicetype) ILIKE '%kubernetes%')
-AND (
-  /* 1 - SecuredCluster created in any namespace except stackrox */
-  ( "API Path" ILIKE '%/securedclusters%'
-    AND NOT "API Path" ILIKE '%/namespaces/stackrox/%'
-    AND UTF8(payload) ILIKE '%"verb":"create"%' )
+==============================================================
+ CVE-2026-127925 - RHACS Operator Privilege Escalation
+ QRadar Threat Hunting (Search Parameters / Basic Search)
+==============================================================
 
-  OR
-  /* 2 - sensor SA / deployment created outside stackrox */
-  ( "API Path" MATCHES '.*/namespaces/(?!stackrox/)[^/]+/(serviceaccounts|deployments)(\?.*)?$'
-    AND UTF8(payload) ILIKE '%"verb":"create"%'
-    AND UTF8(payload) MATCHES '.*"objectRef":\{[^}]*"name":"[^"]*sensor[^"]*".*' )
+--------------------------------------------------------------
+ إعداد مشترك لكل البحوث
+--------------------------------------------------------------
+Time Range : Specific Interval - من أقدم تاريخ متوفر إلى اليوم
 
-  OR
-  /* 3 - cluster-wide binding for a sensor SA that is not in stackrox */
-  ( "API Path" ILIKE '%/clusterrolebindings%'
-    AND UTF8(payload) MATCHES '.*"verb":"(create|update|patch)".*'
-    AND UTF8(payload) MATCHES '.*"kind":"ServiceAccount","name":"[^"]*sensor[^"]*","namespace":"(?!stackrox")[^"]+".*' )
+أول فلتر في كل بحث:
+  Log Source  |  Equals any of  |  مصادر الـ audit حق OpenShift و Kubernetes في فلتر واحد
 
-  OR
-  /* 4 - token minted for a sensor SA outside stackrox */
-  ( "API Path" MATCHES '.*/namespaces/(?!stackrox/)[^/]+/serviceaccounts/[^/]*sensor[^/]*/token.*' )
+ملاحظات:
+- لا تحط فلترين Log Source منفصلين، لأنهم يصيرون AND والنتيجة دائماً صفر.
+- في كل مكان مكتوب فيه stackrox: إذا RHACS عندكم نازل في namespace
+  باسم ثاني، أضف اسمه بنفس الصيغة.
 
-  OR
-  /* 5a - cluster-wide secret read by anyone except platform accounts */
-  ( "API Path" MATCHES '^/api/v1/secrets(\?.*)?$'
-    AND NOT username ILIKE 'system:serviceaccount:openshift-%'
-    AND NOT username ILIKE 'system:serviceaccount:kube-%'
-    AND NOT username ILIKE 'system:serviceaccount:stackrox:%'
-    AND NOT username ILIKE 'system:node:%'
-    AND NOT username ILIKE 'system:kube-%' )
 
-  OR
-  /* 5b - sensor SA outside stackrox reading secrets anywhere */
-  ( "API Path" ILIKE '%/secrets%'
-    AND username ILIKE 'system:serviceaccount:%sensor%'
-    AND NOT username ILIKE 'system:serviceaccount:stackrox:%' )
-)
-ORDER BY starttime ASC
-LAST 90 DAYS
+==============================================================
+ بحث 1: إنشاء SecuredCluster (بداية الهجوم)
+==============================================================
+الفلاتر:
+  API Path (custom)  |  Contains any of          |  /securedclusters
+  API Path (custom)  |  Does not contain any of  |  /namespaces/stackrox/
+  Payload Contains   |  -                        |  "verb":"create"
 
-#	Parameter	Operator	Value
-1	Log Source	Equals any of	مصدر الـ audit (OpenShift و/أو Kubernetes) في فلتر واحد
-2	API Path (custom)	Contains any of	/secrets
-3	Username	Contains all of	system:serviceaccount: ثم sensor
-4	Username	Does not contain any of	system:serviceaccount:stackrox:
+وش المفروض تشوف:
+- صفر: طبيعي. ما أحد أنشأ SecuredCluster خارج RHACS الحقيقي.
+- نتائج: افتح الحدث وشوف الـ namespace واسم المستخدم.
+  إذا namespace تطبيق ومستخدم عادي = شرط الهجوم.
+  روح مباشرة لبحث 2 و 4 على نفس الـ namespace.
+
+تأكيد على الصفر:
+  احذف فلتر "verb":"create" وأعد البحث.
+  - ظل صفر: الصفر حقيقي.
+  - طلعت نتائج كلها list أو watch من الـ operator: طبيعي.
+
+
+==============================================================
+ بحث 2: إصدار token لحساب sensor
+==============================================================
+الفلاتر:
+  API Path (custom)  |  Contains all of          |  /serviceaccounts/  +  sensor  +  /token
+  API Path (custom)  |  Does not contain any of  |  /namespaces/stackrox/
+  Username           |  Does not contain any of  |  system:node:
+
+(فلتر system:node: يشيل الـ kubelet اللي يجدد tokens للـ pods تلقائياً،
+ وهذا كان سبب النتائج الكثيرة)
+
+وش المفروض تشوف:
+- صفر: طبيعي.
+- نتائج كثيرة كلها من namespace واحد معروف: غالباً RHACS الحقيقي نازل
+  باسم غير stackrox. أكد مع الـ Platform وأضفه للاستبعاد.
+- مستخدم بشري أو SA غريب يطلب token لـ sensor: بداية اختراق.
+  سجّل Username و Source IP والوقت.
+
+قبل إضافة فلتر system:node:
+  سو Group By على API Path مرة وحدة وشوف الـ namespaces.
+  لو فيه sensor في namespace تطبيق (حتى لو الطالب هو الـ node)،
+  فمعناها فيه sensor نازل في مكان غلط = مشبوه.
+
+
+==============================================================
+ بحث 3: قراءة secrets كل الكلستر
+==============================================================
+الفلاتر:
+  API Path (custom)  |  Matches any of expressions  |  ^/api/v1/secrets(\?.*)?$
+
+بعدها: Group By على Username
+
+وش المفروض تشوف:
+- system:serviceaccount:openshift-... أو kube-...     : النظام، طبيعي
+- حساب RHACS الحقيقي                                    : طبيعي
+- أدوات معروفة (ArgoCD، Vault، backup)                  : طبيعي غالباً، تأكد من الفريق
+- أدمن معروف                                            : اسأله، غالباً طبيعي
+- sensor خارج RHACS الحقيقي                              : اختراق
+- حساب ما تعرفه                                         : حقق
+
+إذا Matches any of expressions ما أعطى نتائج وأنت متأكد إن فيه،
+جرّب القيمة:  .*/api/v1/secrets\?.*
+
+
+==============================================================
+ بحث 4: حساب sensor يقرأ secrets
+==============================================================
+الفلاتر:
+  API Path (custom)  |  Contains any of          |  /secrets
+  Username           |  Contains all of          |  system:serviceaccount:  +  sensor
+  Username           |  Does not contain any of  |  system:serviceaccount:stackrox:
+                                                    + الـ namespace الحقيقي حق RHACS
+                                                    + أي منتج أمن معروف (مثل falcon)
+
+وش المفروض تشوف:
+- صفر: طبيعي.
+- نتائج كثيرة من حساب واحد: سو Group By على Username.
+  إذا هو RHACS الحقيقي أو منتج أمن معروف، أضفه للاستبعاد وأعد البحث.
+- sensor من namespace تطبيق: اختراق مؤكد، الحساب قاعد يسرق secrets.
+
+
+==============================================================
+ بحث 4b (إضافي): دخول على pod الـ sensor
+==============================================================
+الفلاتر:
+  API Path (custom)  |  Contains all of          |  /exec  +  sensor
+  API Path (custom)  |  Does not contain any of  |  /namespaces/stackrox/
+
+وش المفروض تشوف:
+- صفر: طبيعي.
+- نتائج: أحد دخل على pod sensor. شوف الـ Username:
+  أدمن يشتغل على مشكلة؟ أو شخص ما له علاقة؟
+
+
+==============================================================
+ الحكم النهائي
+==============================================================
+بحث1   بحث2   بحث3      بحث4   الحكم
+-----  -----  --------  -----  ------------------------------------------
+0      0      طبيعي     0      لا يوجد أثر استغلال
+فيه    0      طبيعي     0      محاولة أو تفعيل بدون استخدام - حقق مع المستخدم
+أي     فيه    أي        أي     بداية اختراق
+أي     أي     sensor    فيه    اختراق مؤكد - تصعيد فوري وتغيير كل الـ secrets
+              غريب
+
+ملاحظة:
+لو Username طلع فاضي في النتائج، فالـ DSM يحط المستخدم في custom
+property ثاني. افتح حدث وشوف اسم الحقل، وبدّله في الفلاتر.
+==============================================================
