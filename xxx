@@ -1,128 +1,34 @@
-==============================================================
- CVE-2026-127925 - RHACS Operator Privilege Escalation
- QRadar Threat Hunting (Search Parameters / Basic Search)
-==============================================================
+TH-00 | Visibility
 
---------------------------------------------------------------
- إعداد مشترك لكل البحوث
---------------------------------------------------------------
-Time Range : Specific Interval - من أقدم تاريخ متوفر إلى اليوم
+Filter: Log Source Type is any of [IBM Red Hat OpenShift, Kubernetes Auditing], Group By apiVersion
+Result: audit.k8s.io/v1 present, so Kubernetes audit logs are ingested. Possible volume dip around 15 Dec to midday 16 Dec.
+Verdict: Visibility confirmed
 
-أول فلتر في كل بحث:
-  Log Source  |  Equals any of  |  مصادر الـ audit حق OpenShift و Kubernetes في فلتر واحد
+TH-01a | SecuredCluster baseline
 
-ملاحظات:
-- لا تحط فلترين Log Source منفصلين، لأنهم يصيرون AND والنتيجة دائماً صفر.
-- في كل مكان مكتوب فيه stackrox: إذا RHACS عندكم نازل في namespace
-  باسم ثاني، أضف اسمه بنفس الصيغة.
+Filter: Log Source Type is any of [IBM Red Hat OpenShift, Kubernetes Auditing], API Path contains [securedclusters, centrals]
+Result: 142 events, all cluster-scope watch/list by system:kube-controller-manager on ocpnprod. No namespaced SecuredCluster activity.
+Verdict: Benign
 
+TH-01b | SecuredCluster in a non-official namespace
 
-==============================================================
- بحث 1: إنشاء SecuredCluster (بداية الهجوم)
-==============================================================
-الفلاتر:
-  API Path (custom)  |  Contains any of          |  /securedclusters
-  API Path (custom)  |  Does not contain any of  |  /namespaces/stackrox/
-  Payload Contains   |  -                        |  "verb":"create"
+Filter: Log Source Type is any of [IBM Red Hat OpenShift, Kubernetes Auditing], API Path contains all of [securedclusters, namespaces], API Path does not contain /namespaces/stackrox/
+Result: 4 events at /namespaces/openshift-gitops/securedclusters on ocpinvprod, 11 Dec 23:14 and 23:16 UTC. User system:serviceaccount:kube-system:namespace-controller, verbs list/deletecollection. This is cleanup during namespace deletion. No create.
+Verdict: Benign – validated
 
-وش المفروض تشوف:
-- صفر: طبيعي. ما أحد أنشأ SecuredCluster خارج RHACS الحقيقي.
-- نتائج: افتح الحدث وشوف الـ namespace واسم المستخدم.
-  إذا namespace تطبيق ومستخدم عادي = شرط الهجوم.
-  روح مباشرة لبحث 2 و 4 على نفس الـ namespace.
+TH-02 | Sensor token minting
 
-تأكيد على الصفر:
-  احذف فلتر "verb":"create" وأعد البحث.
-  - ظل صفر: الصفر حقيقي.
-  - طلعت نتائج كلها list أو watch من الـ operator: طبيعي.
+Filter: Log Source Type is any of [IBM Red Hat OpenShift, Kubernetes Auditing], API Path contains all of [/token, sensor], API Path does not contain /namespaces/stackrox/, Username does not contain system:node:
+Result: The only token requests were for rhacs-operator/serviceaccounts/sensor by the kubelet on uscpnpci01 and uscppci01. After excluding the kubelet: 0.
+Verdict: Not observed
 
+Secrets access baseline
 
-==============================================================
- بحث 2: إصدار token لحساب sensor
-==============================================================
-الفلاتر:
-  API Path (custom)  |  Contains all of          |  /serviceaccounts/  +  sensor  +  /token
-  API Path (custom)  |  Does not contain any of  |  /namespaces/stackrox/
-  Username           |  Does not contain any of  |  system:node:
+Filter: Log Source Type is any of [IBM Red Hat OpenShift, Kubernetes Auditing], API Path contains /secrets, Username does not contain system:node:
+Result: Only platform service accounts (ingress, network, monitoring, kube-controller-manager operators, noobaa, apiserver, aml-monitoring Prometheus operator).
+Verdict: Benign
 
-(فلتر system:node: يشيل الـ kubelet اللي يجدد tokens للـ pods تلقائياً،
- وهذا كان سبب النتائج الكثيرة)
+TH-04 | Sensor token usage from a non-official namespace
 
-وش المفروض تشوف:
-- صفر: طبيعي.
-- نتائج كثيرة كلها من namespace واحد معروف: غالباً RHACS الحقيقي نازل
-  باسم غير stackrox. أكد مع الـ Platform وأضفه للاستبعاد.
-- مستخدم بشري أو SA غريب يطلب token لـ sensor: بداية اختراق.
-  سجّل Username و Source IP والوقت.
-
-قبل إضافة فلتر system:node:
-  سو Group By على API Path مرة وحدة وشوف الـ namespaces.
-  لو فيه sensor في namespace تطبيق (حتى لو الطالب هو الـ node)،
-  فمعناها فيه sensor نازل في مكان غلط = مشبوه.
-
-
-==============================================================
- بحث 3: قراءة secrets كل الكلستر
-==============================================================
-الفلاتر:
-  API Path (custom)  |  Matches any of expressions  |  ^/api/v1/secrets(\?.*)?$
-
-بعدها: Group By على Username
-
-وش المفروض تشوف:
-- system:serviceaccount:openshift-... أو kube-...     : النظام، طبيعي
-- حساب RHACS الحقيقي                                    : طبيعي
-- أدوات معروفة (ArgoCD، Vault، backup)                  : طبيعي غالباً، تأكد من الفريق
-- أدمن معروف                                            : اسأله، غالباً طبيعي
-- sensor خارج RHACS الحقيقي                              : اختراق
-- حساب ما تعرفه                                         : حقق
-
-إذا Matches any of expressions ما أعطى نتائج وأنت متأكد إن فيه،
-جرّب القيمة:  .*/api/v1/secrets\?.*
-
-
-==============================================================
- بحث 4: حساب sensor يقرأ secrets
-==============================================================
-الفلاتر:
-  API Path (custom)  |  Contains any of          |  /secrets
-  Username           |  Contains all of          |  system:serviceaccount:  +  sensor
-  Username           |  Does not contain any of  |  system:serviceaccount:stackrox:
-                                                    + الـ namespace الحقيقي حق RHACS
-                                                    + أي منتج أمن معروف (مثل falcon)
-
-وش المفروض تشوف:
-- صفر: طبيعي.
-- نتائج كثيرة من حساب واحد: سو Group By على Username.
-  إذا هو RHACS الحقيقي أو منتج أمن معروف، أضفه للاستبعاد وأعد البحث.
-- sensor من namespace تطبيق: اختراق مؤكد، الحساب قاعد يسرق secrets.
-
-
-==============================================================
- بحث 4b (إضافي): دخول على pod الـ sensor
-==============================================================
-الفلاتر:
-  API Path (custom)  |  Contains all of          |  /exec  +  sensor
-  API Path (custom)  |  Does not contain any of  |  /namespaces/stackrox/
-
-وش المفروض تشوف:
-- صفر: طبيعي.
-- نتائج: أحد دخل على pod sensor. شوف الـ Username:
-  أدمن يشتغل على مشكلة؟ أو شخص ما له علاقة؟
-
-
-==============================================================
- الحكم النهائي
-==============================================================
-بحث1   بحث2   بحث3      بحث4   الحكم
------  -----  --------  -----  ------------------------------------------
-0      0      طبيعي     0      لا يوجد أثر استغلال
-فيه    0      طبيعي     0      محاولة أو تفعيل بدون استخدام - حقق مع المستخدم
-أي     فيه    أي        أي     بداية اختراق
-أي     أي     sensor    فيه    اختراق مؤكد - تصعيد فوري وتغيير كل الـ secrets
-              غريب
-
-ملاحظة:
-لو Username طلع فاضي في النتائج، فالـ DSM يحط المستخدم في custom
-property ثاني. افتح حدث وشوف اسم الحقل، وبدّله في الفلاتر.
-==============================================================
+Filter: Log Source Type is any of [IBM Red Hat OpenShift, Kubernetes Auditing], Username contains all of [system:serviceaccount:, sensor], Username does not contain [system:serviceaccount:stackrox:, system:serviceaccount:rhacs-operator:]
+Result: 0
