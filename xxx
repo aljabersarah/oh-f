@@ -35,3 +35,14 @@ index=YOUR_INDEX sourcetype=hx_json* alert.source=AMSI description="PASTE_ALERT_
 index=YOUR_INDEX sourcetype=hx_json*
 | dedup alert.uuid
 | timechart span=1d limit=10 count by description
+
+
+5-- 
+index=YOUR_INDEX sourcetype=hx_json* alert.source=AMSI description="PASTE_ALERT_NAME"
+| dedup alert.uuid
+| rename alert.event_values{}.parameters.* as p_*
+| eval rule_name=coalesce('alert.indicator.display.name', 'alert.indicator.display_name', mvindex(p_matched_rule,0), description)
+| eval cmd=mvindex(p_command_line,0), script=mvindex(p_content_name,0), md5=mvindex(p_content_md5,0), parent=mvindex(p_parent_path,0)
+| fillnull value="N/A" rule_name cmd script md5 parent
+| stats count dc(dest) as hosts by rule_name script md5 parent cmd
+| sort - count
