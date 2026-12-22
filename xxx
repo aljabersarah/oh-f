@@ -1,68 +1,283 @@
-1---
+#!/usr/bin/env python3
+"""
+iis_hunt.py - search collected IIS (W3C) logs. Read-only, no extra packages.
 
-index=YOUR_INDEX sourcetype=hx_json*
-| dedup alert.uuid
-| fillnull value="N/A" description alert.source
-| stats count dc(dest) as hosts min(_time) as first max(_time) as last by alert.source description
-| sort 0 - count
-| eventstats sum(count) as total
-| streamstats sum(count) as running
-| eval pct=round(count/total*100,1), cum_pct=round(running/total*100,1)
-| convert ctime(first) ctime(last)
-| fields - total running
-| head 20
+Finds IIS logs by content, so randomly named Trellix HX files work too.
 
+Easiest: put this file in the folder with the logs and double-click it.
+It asks for an IP and a URL, then writes one Excel file in the same folder.
 
-2--- 
+Or from a command line:
+  python iis_hunt.py "C:\\IR\\IIS" --ip 203.0.113.10
+  python iis_hunt.py "C:\\IR\\IIS" --uri /contact --from "2026-12-22 15:00" --to "2026-12-22 17:00"
 
-index=YOUR_INDEX sourcetype=hx_json*
-| dedup alert.uuid
-| stats count dc(description) as unique_alerts values(description) as alerts by dest
-| sort - count
-| head 20
+--from / --to are Riyadh time. IIS W3C logs are assumed to be in UTC.
+"""
+import argparse
+import glob
+import os
+import re
+import sys
+import zipfile
+from collections import Counter
+from datetime import datetime, timedelta
+from xml.sax.saxutils import escape
 
-3-- 
-index=YOUR_INDEX sourcetype=hx_json* alert.source=AMSI description="PASTE_ALERT_NAME"
-| dedup alert.uuid
-| rename alert.event_values{}.parameters.* as p_*
-| eval cmd=mvindex(p_command_line,0), script=mvindex(p_content_name,0), md5=mvindex(p_content_md5,0), parent=mvindex(p_parent_path,0)
-| fillnull value="N/A" cmd script md5 parent
-| stats count dc(dest) as hosts by script md5 parent cmd
-| sort - count
-
-
-4-- 
-index=YOUR_INDEX sourcetype=hx_json*
-| dedup alert.uuid
-| timechart span=1d limit=10 count by description
-
-
-5-- 
-index=YOUR_INDEX sourcetype=hx_json* alert.source=AMSI description="PASTE_ALERT_NAME"
-| dedup alert.uuid
-| rename alert.event_values{}.parameters.* as p_*
-| eval rule_name=coalesce('alert.indicator.display.name', 'alert.indicator.display_name', mvindex(p_matched_rule,0), description)
-| eval cmd=mvindex(p_command_line,0), script=mvindex(p_content_name,0), md5=mvindex(p_content_md5,0), parent=mvindex(p_parent_path,0)
-| fillnull value="N/A" rule_name cmd script md5 parent
-| stats count dc(dest) as hosts by rule_name script md5 parent cmd
-| sort - count
+RIYADH = timedelta(hours=3)
+EXEC_EXT = re.compile(r"\.(aspx|ashx|asmx|asp|asa|cer|cshtml|svc|soap|config)(?=$|[/;.])", re.I)
+DROP_DIR = re.compile(r"/(upload|uploads|temp|tmp|files|media|-/media|app_data|images|css|js)/", re.I)
+TOOLS = re.compile(
+    r"cyberstrike|sqlmap|nuclei|nikto|ffuf|gobuster|dirbuster|wpscan|masscan|zgrab|"
+    r"python-requests|python-urllib|aiohttp|httpx|go-http-client|curl/|wget/|powershell", re.I)
+ATTACK = re.compile(
+    r"\.\./|\.\.\\|%2e%2e|%252e|cmd\.exe|powershell|whoami|xp_cmdshell|union[+% ]|"
+    r"/etc/passwd|web\.config|_probe|cyberstrike", re.I)
+COLUMNS = ["riyadh_time", "utc_time", "file", "line", "client_ip", "xff", "method",
+           "uri", "query", "status", "substatus", "time_ms", "user_agent", "reasons"]
 
 
-6-- 
-index=YOUR_INDEX sourcetype=hx_json_syslog
-| eval uuid=spath(_raw,"alert.uuid"), alert_source=spath(_raw,"alert.source"), event_type=spath(_raw,"alert.event_type")
-| dedup uuid keepempty=true
-| eval p="alert.event_values.".event_type."/", a="alert.event_values{}.parameters."
-| eval hostname=spath(_raw,"alert.host.hostname")
-| eval rule_name=coalesce(spath(_raw,"alert.indicator.display_name"), mvindex(spath(_raw,a."matched_rule"),0), description)
-| eval username=coalesce(spath(_raw,p."username"), mvindex(spath(_raw,"alert.event_values{}.account_name"),0))
-| eval process=coalesce(spath(_raw,p."process"), mvindex(spath(_raw,a."application_name"),0))
-| eval process_path=coalesce(spath(_raw,p."processPath"), mvindex(spath(_raw,a."application_path"),0))
-| eval cmd=coalesce(spath(_raw,p."processCmdLine"), mvindex(spath(_raw,a."command_line"),0))
-| eval parent=coalesce(spath(_raw,p."parentProcessPath"), mvindex(spath(_raw,a."parent_path"),0))
-| eval file=coalesce(spath(_raw,p."fileName"), mvindex(spath(_raw,a."content_name"),0))
-| eval md5=coalesce(spath(_raw,p."md5"), mvindex(spath(_raw,a."content_md5"),0))
-| fillnull value="N/A" alert_source rule_name username process process_path cmd parent file
-| stats count dc(hostname) as host_count values(hostname) as hostnames values(md5) as md5 by alert_source rule_name username process process_path cmd parent file
-| eval hostnames=mvindex(hostnames,0,9), md5=mvindex(md5,0,4)
-| sort - count
+def encoding_of(path):
+    with open(path, "rb") as f:
+        head = f.read(4)
+    return "utf-16" if head[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"
+
+
+def is_iis_log(path):
+    try:
+        with open(path, encoding=encoding_of(path), errors="replace") as f:
+            for _ in range(10):
+                if f.readline(4096).startswith("#Fields:"):
+                    return True
+    except OSError as e:
+        print(f"[!] Cannot read {path}: {e}")
+    return False
+
+
+def records(path, bad):
+    fields = []
+    with open(path, encoding=encoding_of(path), errors="replace") as f:
+        for number, line in enumerate(f, 1):
+            line = line.rstrip("\r\n")
+            if line.startswith("#Fields:"):
+                fields = line[8:].split()
+            elif line and not line.startswith("#"):
+                values = line.split(" ")
+                if not fields or len(values) != len(fields):
+                    bad[path] += 1
+                    continue
+                yield number, {k.lower(): v for k, v in zip(fields, values)}
+
+
+def reasons_for(uri, query, method, agent, status):
+    out = []
+    executable = EXEC_EXT.search(uri)
+    if executable and DROP_DIR.search(uri):
+        out.append("executable in upload/static folder")
+    if executable and method == "POST" and not uri.lower().startswith("/sitecore/"):
+        out.append("POST to executable")
+    if method in ("PUT", "DELETE", "MOVE", "COPY", "PROPFIND"):
+        out.append("unusual method " + method)
+    if TOOLS.search(agent):
+        out.append("tool user-agent")
+    if ATTACK.search(uri + "?" + query):
+        out.append("attack pattern in URL")
+    if out and status.startswith("2"):
+        out.append("RETURNED " + status)
+    return out
+
+
+BAD_XML = re.compile("[^\\t\\n\\r\\x20-\\ud7ff\\ue000-\\ufffd]")
+MAX_ROWS = 1048575
+WIDTHS = [20, 20, 24, 8, 16, 18, 9, 50, 40, 8, 10, 9, 45, 50]
+
+
+def cell(value, style=0):
+    """Numbers stay numbers. Text is an inline string, so it can never run as a formula."""
+    if isinstance(value, int):
+        return f'<c s="{style}"><v>{value}</v></c>'
+    text = escape(BAD_XML.sub("?", str(value))[:32000])
+    return f'<c s="{style}" t="inlineStr"><is><t xml:space="preserve">{text}</t></is></c>'
+
+
+def write_xlsx(path, sheets):
+    """sheets: list of (name, header, rows, widths). Uses only the standard library."""
+    main_ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    rel_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    pkg = "http://schemas.openxmlformats.org/package/2006"
+    ct = "application/vnd.openxmlformats-officedocument.spreadsheetml."
+    head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    ids = range(1, len(sheets) + 1)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", head + f'<Types xmlns="{pkg}/content-types">'
+                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                   '<Default Extension="xml" ContentType="application/xml"/>'
+                   f'<Override PartName="/xl/workbook.xml" ContentType="{ct}sheet.main+xml"/>'
+                   f'<Override PartName="/xl/styles.xml" ContentType="{ct}styles+xml"/>'
+                   + "".join(f'<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="{ct}worksheet+xml"/>'
+                             for i in ids) + "</Types>")
+        z.writestr("_rels/.rels", head + f'<Relationships xmlns="{pkg}/relationships">'
+                   f'<Relationship Id="rId1" Type="{rel_ns}/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+        z.writestr("xl/workbook.xml", head + f'<workbook xmlns="{main_ns}" xmlns:r="{rel_ns}"><sheets>'
+                   + "".join(f'<sheet name="{escape(sheets[i - 1][0])}" sheetId="{i}" r:id="rId{i}"/>' for i in ids)
+                   + "</sheets></workbook>")
+        z.writestr("xl/_rels/workbook.xml.rels", head + f'<Relationships xmlns="{pkg}/relationships">'
+                   + "".join(f'<Relationship Id="rId{i}" Type="{rel_ns}/worksheet" Target="worksheets/sheet{i}.xml"/>'
+                             for i in ids)
+                   + f'<Relationship Id="rId{len(sheets) + 1}" Type="{rel_ns}/styles" Target="styles.xml"/></Relationships>')
+        z.writestr("xl/styles.xml", head + f'<styleSheet xmlns="{main_ns}">'
+                   '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>'
+                   '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>'
+                   '<fills count="4"><fill><patternFill patternType="none"/></fill>'
+                   '<fill><patternFill patternType="gray125"/></fill>'
+                   '<fill><patternFill patternType="solid"><fgColor rgb="FF1F3864"/></patternFill></fill>'
+                   '<fill><patternFill patternType="solid"><fgColor rgb="FFFFD9D9"/></patternFill></fill></fills>'
+                   '<borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs>'
+                   '<cellXfs count="3"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/>'
+                   '<xf fillId="3" applyFill="1"/></cellXfs></styleSheet>')
+        for i, (_, header, rows, widths) in zip(ids, sheets):
+            last = f"{chr(64 + len(header))}{min(len(rows), MAX_ROWS) + 1}"
+            with z.open(f"xl/worksheets/sheet{i}.xml", "w") as f:
+                f.write((head + f'<worksheet xmlns="{main_ns}"><sheetViews><sheetView workbookViewId="0">'
+                         '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+                         "</sheetView></sheetViews><cols>"
+                         + "".join(f'<col min="{n}" max="{n}" width="{w}" customWidth="1"/>'
+                                   for n, w in enumerate(widths, 1))
+                         + "</cols><sheetData><row>" + "".join(cell(h, 1) for h in header) + "</row>").encode())
+                for row in rows[:MAX_ROWS]:
+                    red = 2 if "executable" in str(row[-1]) and "RETURNED" in str(row[-1]) else 0
+                    f.write(("<row>" + "".join(cell(v, red) for v in row) + "</row>").encode())
+                f.write(f'</sheetData><autoFilter ref="A1:{last}"/></worksheet>'.encode())
+
+
+def table(rows):
+    numeric = {"line", "status", "substatus", "time_ms"}
+    return [[int(r[c]) if c in numeric and str(r[c]).isdigit() else r[c] for c in COLUMNS] for r in rows]
+
+
+def default_folder():
+    here, home = os.path.dirname(os.path.abspath(__file__)), os.path.expanduser("~")
+    options = [here, os.path.join(home, "Documents", "IIS")]
+    options += glob.glob(os.path.join(home, "OneDrive*", "Documents", "IIS"))
+    for folder in options:
+        if os.path.isdir(folder) and any(
+                is_iis_log(os.path.join(folder, n)) for n in os.listdir(folder)
+                if os.path.isfile(os.path.join(folder, n))):
+            return folder
+    return here
+
+
+def local_time(text):
+    try:
+        return datetime.strptime(text, "%Y-%m-%d %H:%M")
+    except ValueError:
+        raise argparse.ArgumentTypeError('use "YYYY-MM-DD HH:MM"')
+
+
+def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    p = argparse.ArgumentParser(description="Search collected IIS logs")
+    p.add_argument("folder", nargs="?", help="default: this folder, then Documents\\IIS")
+    p.add_argument("--ip", action="append", default=[], help="source IP, repeatable")
+    p.add_argument("--uri", action="append", default=[], help="text in the URL, repeatable")
+    p.add_argument("--from", dest="start", type=local_time, help="Riyadh time")
+    p.add_argument("--to", dest="end", type=local_time, help="Riyadh time")
+    p.add_argument("--out", help="Excel file to write")
+    a = p.parse_args()
+    if len(sys.argv) == 1:
+        a.ip = input("Source IP (Enter to skip): ").replace(",", " ").split()
+        a.uri = input("Text in the URL (Enter to skip): ").split()
+    a.folder = a.folder or default_folder()
+
+    if not os.path.isdir(a.folder):
+        sys.exit(f"[!] Folder not found: {a.folder}")
+    out = os.path.abspath(a.out or os.path.join(
+        a.folder, f"iis_results_{datetime.now():%Y%m%d_%H%M%S}.xlsx"))
+    logs = []
+    for root, _, names in os.walk(a.folder):
+        logs += [os.path.join(root, n) for n in names if is_iis_log(os.path.join(root, n))]
+    if not logs:
+        sys.exit("[!] No IIS logs found (no file has a #Fields: line). "
+                 "The log content was probably not collected.")
+
+    bad, ips, no_xff = Counter(), Counter(), []
+    matches, suspicious, posts, per_file = [], [], [], []
+    total, first, last = 0, None, None
+    ip_res = [re.compile(r"(?<![\d.])" + re.escape(i) + r"(?![\d.])") for i in a.ip]
+
+    for path in sorted(logs):
+        name, count, has_xff = os.path.relpath(path, a.folder), 0, False
+        for number, r in records(path, bad):
+            try:
+                utc = datetime.strptime(r["date"] + " " + r["time"], "%Y-%m-%d %H:%M:%S")
+            except (KeyError, ValueError):
+                bad[path] += 1
+                continue
+            count += 1
+            riyadh = utc + RIYADH
+            first = min(first or riyadh, riyadh)
+            last = max(last or riyadh, riyadh)
+            xff_key = next((k for k in r if "forwarded-for" in k or "true-client-ip" in k), None)
+            has_xff = has_xff or bool(xff_key)
+            xff = r.get(xff_key, "-") if xff_key else "-"
+            ip = r.get("c-ip", "-")
+            ips[ip] += 1
+            if (a.start and riyadh < a.start) or (a.end and riyadh > a.end + timedelta(seconds=59)):
+                continue
+            uri, query = r.get("cs-uri-stem", "-"), r.get("cs-uri-query", "-")
+            method, status = r.get("cs-method", "-").upper(), r.get("sc-status", "-")
+            agent = r.get("cs(user-agent)", "-")
+            why = reasons_for(uri, query, method, agent, status)
+            row = dict(zip(COLUMNS, [riyadh, utc, name, number, ip, xff, method, uri, query,
+                                     status, r.get("sc-substatus", "-"),
+                                     r.get("time-taken", "-"), agent, "; ".join(why)]))
+            ip_ok = not ip_res or any(x.search(ip) or x.search(xff) for x in ip_res)
+            uri_ok = not a.uri or any(u.lower() in (uri + "?" + query).lower() for u in a.uri)
+            if (a.ip or a.uri or a.start or a.end) and ip_ok and uri_ok:
+                matches.append(row)
+            if method == "POST":
+                posts.append(row)
+            if why:
+                suspicious.append(row)
+        total += count
+        per_file.append((name, count))
+        if not has_xff:
+            no_xff.append(name)
+        print(f"[+] {name}: {count:,} requests")
+
+    for rows in (matches, suspicious, posts):
+        rows.sort(key=lambda x: x["utc_time"])
+    searched = bool(a.ip or a.uri or a.start or a.end)
+    summary = [("Folder", a.folder), ("Searched IP", ", ".join(a.ip) or "-"),
+               ("Searched URL text", ", ".join(a.uri) or "-"),
+               ("From / To (Riyadh)", f"{a.start or '-'} / {a.end or '-'}"),
+               ("Total requests", total), ("First request (Riyadh)", first or "-"),
+               ("Last request (Riyadh)", last or "-"),
+               ("Matches", len(matches) if searched else "no search given"),
+               ("Suspicious (review, not proof)", len(suspicious)), ("POST requests", len(posts)),
+               ("Unreadable lines skipped", sum(bad.values()))]
+    summary += [("Requests in " + n, c) for n, c in per_file]
+    summary += [("Reason: " + r, c) for r, c in
+                Counter(x for s in suspicious for x in s["reasons"].split("; ")).most_common()]
+    summary += [("Top client IP: " + i, c) for i, c in ips.most_common(10)]
+    if no_xff:
+        summary.append(("Note", f"{len(no_xff)} log(s) have no X-Forwarded-For column. If the top IPs "
+                                "belong to the F5, search by URL and time instead of IP."))
+    for name, rows in (("Matches", matches), ("Suspicious", suspicious), ("POST", posts)):
+        if len(rows) > MAX_ROWS:
+            summary.append(("WARNING", f"{name} is cut at {MAX_ROWS:,} rows. Narrow the time range."))
+    write_xlsx(out, [("Summary", ["Item", "Value"], summary, [48, 80])] + [
+        (name, COLUMNS, table(rows), WIDTHS)
+        for name, rows in (("Matches", matches), ("Suspicious", suspicious), ("POST", posts))])
+    print()
+    for item, value in summary:
+        print(f"{item}: {value}")
+    print(f"\nExcel file: {out}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    finally:
+        if len(sys.argv) == 1:
+            input("\nPress Enter to close...")
