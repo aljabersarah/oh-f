@@ -1,34 +1,37 @@
-TH-00 | Visibility
+1---
 
-Filter: Log Source Type is any of [IBM Red Hat OpenShift, Kubernetes Auditing], Group By apiVersion
-Result: audit.k8s.io/v1 present, so Kubernetes audit logs are ingested. Possible volume dip around 15 Dec to midday 16 Dec.
-Verdict: Visibility confirmed
+index=YOUR_INDEX sourcetype=hx_json*
+| dedup alert.uuid
+| fillnull value="N/A" description alert.source
+| stats count dc(dest) as hosts min(_time) as first max(_time) as last by alert.source description
+| sort 0 - count
+| eventstats sum(count) as total
+| streamstats sum(count) as running
+| eval pct=round(count/total*100,1), cum_pct=round(running/total*100,1)
+| convert ctime(first) ctime(last)
+| fields - total running
+| head 20
 
-TH-01a | SecuredCluster baseline
 
-Filter: Log Source Type is any of [IBM Red Hat OpenShift, Kubernetes Auditing], API Path contains [securedclusters, centrals]
-Result: 142 events, all cluster-scope watch/list by system:kube-controller-manager on ocpnprod. No namespaced SecuredCluster activity.
-Verdict: Benign
+2--- 
 
-TH-01b | SecuredCluster in a non-official namespace
+index=YOUR_INDEX sourcetype=hx_json*
+| dedup alert.uuid
+| stats count dc(description) as unique_alerts values(description) as alerts by dest
+| sort - count
+| head 20
 
-Filter: Log Source Type is any of [IBM Red Hat OpenShift, Kubernetes Auditing], API Path contains all of [securedclusters, namespaces], API Path does not contain /namespaces/stackrox/
-Result: 4 events at /namespaces/openshift-gitops/securedclusters on ocpinvprod, 11 Dec 23:14 and 23:16 UTC. User system:serviceaccount:kube-system:namespace-controller, verbs list/deletecollection. This is cleanup during namespace deletion. No create.
-Verdict: Benign – validated
+3-- 
+index=YOUR_INDEX sourcetype=hx_json* alert.source=AMSI description="PASTE_ALERT_NAME"
+| dedup alert.uuid
+| rename alert.event_values{}.parameters.* as p_*
+| eval cmd=mvindex(p_command_line,0), script=mvindex(p_content_name,0), md5=mvindex(p_content_md5,0), parent=mvindex(p_parent_path,0)
+| fillnull value="N/A" cmd script md5 parent
+| stats count dc(dest) as hosts by script md5 parent cmd
+| sort - count
 
-TH-02 | Sensor token minting
 
-Filter: Log Source Type is any of [IBM Red Hat OpenShift, Kubernetes Auditing], API Path contains all of [/token, sensor], API Path does not contain /namespaces/stackrox/, Username does not contain system:node:
-Result: The only token requests were for rhacs-operator/serviceaccounts/sensor by the kubelet on uscpnpci01 and uscppci01. After excluding the kubelet: 0.
-Verdict: Not observed
-
-Secrets access baseline
-
-Filter: Log Source Type is any of [IBM Red Hat OpenShift, Kubernetes Auditing], API Path contains /secrets, Username does not contain system:node:
-Result: Only platform service accounts (ingress, network, monitoring, kube-controller-manager operators, noobaa, apiserver, aml-monitoring Prometheus operator).
-Verdict: Benign
-
-TH-04 | Sensor token usage from a non-official namespace
-
-Filter: Log Source Type is any of [IBM Red Hat OpenShift, Kubernetes Auditing], Username contains all of [system:serviceaccount:, sensor], Username does not contain [system:serviceaccount:stackrox:, system:serviceaccount:rhacs-operator:]
-Result: 0
+4-- 
+index=YOUR_INDEX sourcetype=hx_json*
+| dedup alert.uuid
+| timechart span=1d limit=10 count by description
