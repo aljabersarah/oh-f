@@ -46,3 +46,23 @@ index=YOUR_INDEX sourcetype=hx_json* alert.source=AMSI description="PASTE_ALERT_
 | fillnull value="N/A" rule_name cmd script md5 parent
 | stats count dc(dest) as hosts by rule_name script md5 parent cmd
 | sort - count
+
+
+6-- 
+index=YOUR_INDEX sourcetype=hx_json_syslog
+| eval uuid=spath(_raw,"alert.uuid"), alert_source=spath(_raw,"alert.source"), event_type=spath(_raw,"alert.event_type")
+| dedup uuid keepempty=true
+| eval p="alert.event_values.".event_type."/", a="alert.event_values{}.parameters."
+| eval hostname=spath(_raw,"alert.host.hostname")
+| eval rule_name=coalesce(spath(_raw,"alert.indicator.display_name"), mvindex(spath(_raw,a."matched_rule"),0), description)
+| eval username=coalesce(spath(_raw,p."username"), mvindex(spath(_raw,"alert.event_values{}.account_name"),0))
+| eval process=coalesce(spath(_raw,p."process"), mvindex(spath(_raw,a."application_name"),0))
+| eval process_path=coalesce(spath(_raw,p."processPath"), mvindex(spath(_raw,a."application_path"),0))
+| eval cmd=coalesce(spath(_raw,p."processCmdLine"), mvindex(spath(_raw,a."command_line"),0))
+| eval parent=coalesce(spath(_raw,p."parentProcessPath"), mvindex(spath(_raw,a."parent_path"),0))
+| eval file=coalesce(spath(_raw,p."fileName"), mvindex(spath(_raw,a."content_name"),0))
+| eval md5=coalesce(spath(_raw,p."md5"), mvindex(spath(_raw,a."content_md5"),0))
+| fillnull value="N/A" alert_source rule_name username process process_path cmd parent file
+| stats count dc(hostname) as host_count values(hostname) as hostnames values(md5) as md5 by alert_source rule_name username process process_path cmd parent file
+| eval hostnames=mvindex(hostnames,0,9), md5=mvindex(md5,0,4)
+| sort - count
