@@ -17,6 +17,8 @@ Or from a command line:
 import argparse
 import glob
 import ipaddress
+import mmap
+import multiprocessing
 import os
 import re
 import sys
@@ -58,28 +60,162 @@ def is_iis_log(path):
     return False
 
 
-def records(path, bad, file_re, broken):
-    """Yield (line number, column positions, values, line if it names our file). Shows progress on big files."""
-    index, width, done, size = {}, 0, 0, os.path.getsize(path) or 1
+STANDARD = set("""date time s-sitename s-computername s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username
+c-ip cs-version cs(user-agent) cs(cookie) cs(referer) cs-host sc-status sc-substatus sc-win32-status sc-bytes
+cs-bytes time-taken streamid""".split())
+IP_HEADER = re.compile(r"forwarded|real-?ip|client-?ip|connecting-?ip|originating|remote-?(ip|addr)", re.I)
+BLOCK = 8 * 1024 * 1024
+
+
+@lru_cache(maxsize=200000)
+def ips_in(text):
+    """Valid IPs in a header value such as 1.1.1.1:5000,+2.2.2.2"""
+    out = []
+    for part in re.split(r"[,;+\s\"=]+", text):
+        part = re.sub(r"^(\d+\.\d+\.\d+\.\d+):\d+$", r"\1", part)
+        part = re.sub(r"^\[(.+)\](:\d+)?$", r"\1", part)
+        try:
+            out.append(str(ipaddress.ip_address(part)))
+        except ValueError:
+            pass
+    return tuple(dict.fromkeys(out))
+
+
+def real_ip_columns(path):
+    """Columns holding the visitor IP: known header names, or any custom column that contains IPs."""
+    found, fields, custom = [], [], []
     with open(path, encoding=encoding_of(path), errors="replace") as f:
-        for number, line in enumerate(f, 1):
-            done += len(line)
-            if not number % 500000:
-                print(f"    ... {number:,} lines, about {min(99, done * 100 // size)}%", flush=True)
-            line = line.rstrip("\r\n")
-            if line.startswith("#"):
-                if line.startswith("#Fields:"):
-                    names = line[8:].split()
-                    index, width = {k.lower(): n for n, k in enumerate(names)}, len(names)
-            elif line:
-                named = line if file_re.search(line) else None
-                values = line.split(" ")
-                if not width or len(values) != width:
-                    bad[path] += 1
-                    if named:
-                        broken.append((number, line))
-                    continue
-                yield number, index, values, named
+        for number, line in enumerate(f):
+            if line.startswith("#Fields:"):
+                fields = line[8:].lower().split()
+                custom = [n for n, k in enumerate(fields) if k not in STANDARD]
+                found += [fields[n] for n in custom if IP_HEADER.search(fields[n])]
+            elif not line.startswith("#") and number < 5000:
+                values = line.split()
+                if len(values) == len(fields):
+                    found += [fields[n] for n in custom if fields[n] not in found and ips_in(values[n])]
+    return list(dict.fromkeys(found))
+
+
+def blocks(path):
+    """Split a file on line ends. Each block carries the #Fields line that applies at its start."""
+    size = os.path.getsize(path)
+    if encoding_of(path) == "utf-16":
+        return [(0, size, "")]
+    out = []
+    with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+        headers, at = [], m.find(b"#Fields:")
+        while at >= 0:
+            stop = m.find(b"\n", at)
+            stop = size if stop < 0 else stop
+            if at == 0 or m[at - 1:at] == b"\n" or at == 3:
+                headers.append((at, m[at:stop].decode("utf-8", "replace").strip()))
+            at = m.find(b"#Fields:", stop)
+        start = 0
+        while start < size:
+            stop = m.find(b"\n", min(start + BLOCK, size - 1))
+            stop = size if stop < 0 else stop + 1
+            out.append((start, stop, next((h for p, h in reversed(headers) if p < start), "")))
+            start = stop
+    return out
+
+
+def scan(job):
+    """Read one block and return only what the report needs."""
+    path, name, start, stop, header, real, cfg = job
+    file_re, ip_re, uri_terms, begin, end, searching = cfg
+    with open(path, "rb") as f:
+        f.seek(start)
+        data = f.read(stop - start)
+    text = data.decode("utf-16" if encoding_of(path) == "utf-16" else "utf-8", "replace")
+    text = text.lstrip("\ufeff")
+    check_file = bool(file_re.search(text))
+    lines = text.split("\n")
+    if lines and not lines[-1]:
+        lines.pop()
+    pairs, kept, broken, bad, count = {}, [], [], 0, 0
+    width, p_real = 0, []
+
+    def layout(line):
+        names = line[8:].lower().split()
+        index = {k: n for n, k in enumerate(names)}
+        return len(names), [index[k] for k in real if k in index], [index.get(k, -1) for k in (
+            "date", "time", "c-ip", "cs-uri-stem", "cs-uri-query", "cs-method", "sc-status",
+            "sc-substatus", "time-taken", "cs(user-agent)")]
+
+    if header:
+        width, p_real, p = layout(header)
+        p_date, p_time, p_ip, p_uri, p_query, p_method, p_status, p_sub, p_taken, p_agent = p
+    for number, line in enumerate(lines, 1):
+        if line[:1] == "#":
+            if line.startswith("#Fields:"):
+                width, p_real, p = layout(line)
+                p_date, p_time, p_ip, p_uri, p_query, p_method, p_status, p_sub, p_taken, p_agent = p
+            continue
+        line = line.rstrip("\r")
+        if not line:
+            continue
+        named = check_file and file_re.search(line)
+        v = line.split(" ")
+        stamp = (times(v[p_date], v[p_time]) if width and len(v) == width
+                 and p_date >= 0 and p_time >= 0 else None)
+        if not stamp:
+            bad += 1
+            if named:
+                broken.append((number, line))
+            continue
+        utc, riyadh = stamp
+        count += 1
+        ip = v[p_ip] if p_ip >= 0 else "-"
+        xff = (v[p_real[0]] if len(p_real) == 1 else " ".join(v[n] for n in p_real)) if p_real else "-"
+        method = v[p_method].upper() if p_method >= 0 else "-"
+        post = method == "POST"
+        info = pairs.get((ip, xff))
+        if info is None:
+            hit = {x.lower() for x in ip_re.findall(ip + " " + xff)} if ip_re else None
+            pairs[ip, xff] = info = [0, 0, riyadh, riyadh, hit]
+        info[0] += 1
+        if post:
+            info[1] += 1
+        if riyadh < info[2]:
+            info[2] = riyadh
+        elif riyadh > info[3]:
+            info[3] = riyadh
+        in_time = not ((begin and riyadh < begin) or (end and riyadh > end))
+        if not in_time and not named:
+            continue
+        uri = v[p_uri] if p_uri >= 0 else "-"
+        query = v[p_query] if p_query >= 0 else "-"
+        status = v[p_status] if p_status >= 0 else "-"
+        agent = v[p_agent] if p_agent >= 0 else "-"
+        why = reasons_for(uri, query, method, agent, status)
+        matched = searching and in_time and (not ip_re or bool(info[4]))
+        if matched and uri_terms:
+            url = (uri + "?" + query).lower()
+            matched = any(u in url for u in uri_terms)
+        if matched or why or named or post:
+            row = [riyadh, utc, name, number, ip, xff, method, uri, query, status,
+                   v[p_sub] if p_sub >= 0 else "-", v[p_taken] if p_taken >= 0 else "-", agent, "; ".join(why)]
+            kept.append((row, matched, post and in_time, bool(why) and in_time,
+                         line if named else None, info[4] if matched else None))
+    return len(lines), count, bad, pairs, kept, broken
+
+
+def run(jobs, total_bytes):
+    """Use several processor cores for big logs, and one core if that is not possible."""
+    cores = min(multiprocessing.cpu_count(), 8, len(jobs))
+    done = 0
+    if cores > 1 and total_bytes > 3 * BLOCK:
+        try:
+            with multiprocessing.Pool(cores) as pool:
+                for result in pool.imap(scan, jobs):
+                    done += 1
+                    yield result
+            return
+        except (OSError, RuntimeError, ImportError) as e:
+            print(f"[!] Using one core ({e})")
+    for job in jobs[done:]:
+        yield scan(job)
 
 
 # The same times, URLs and browsers repeat a lot, so each is worked out once.
@@ -135,6 +271,13 @@ def read_ip_file(folder):
         found = split_ips(" ".join(line.split("#")[0] for line in f))
     print(f"[+] ips.txt: {len(found)} IP(s)")
     return found
+
+
+def internal(ip):
+    try:
+        return ipaddress.ip_address(ip).is_private
+    except ValueError:
+        return False
 
 
 def split_ips(text):
@@ -262,97 +405,71 @@ def main():
         sys.exit("[!] No IIS logs found (no file has a #Fields: line). "
                  "The log content was probably not collected.")
 
-    bad, ips, no_xff = Counter(), Counter(), []
-    matches, suspicious, posts, per_file = [], [], [], []
-    total, first, last = 0, None, None
     ip_re = re.compile(r"(?<![\w.:])(" + "|".join(
         re.escape(i) for i in sorted(a.ip, key=len, reverse=True)) + r")(?![\w.]|:[0-9a-f]*:)", re.I) if a.ip else None
-    hits, uri_terms = Counter(), [u.lower() for u in a.uri]
-    end = a.end + timedelta(seconds=59) if a.end else None
-    searching = bool(a.ip or a.uri or a.start or a.end)
-
     terms = list(dict.fromkeys(FILE_TERMS + a.file))
     file_re = re.compile("|".join(re.escape(t).replace("_", "(?:_|%5f)") for t in terms), re.I)
-    file_rows = []
+    searching = bool(a.ip or a.uri or a.start or a.end)
+    cfg = (file_re, ip_re, [u.lower() for u in a.uri], a.start,
+           a.end + timedelta(seconds=59) if a.end else None, searching)
+    bad, hits, seen = Counter(), Counter(), {}
+    matches, suspicious, posts, per_file, file_rows, ip_notes, jobs = [], [], [], [], [], [], []
+    total, first, last = 0, None, None
 
     def add_file_row(row, line):
         found = ", ".join(sorted({x.lower() for x in file_re.findall(line)}))
         file_rows.append((str(row["utc_time"]), [row[c] for c in COLUMNS] + [line, found]))
 
     for path in sorted(logs):
-        broken = []
-        name, count, has_xff, layout = os.path.relpath(path, a.folder), 0, False, None
-        print(f"[*] Reading {name} ({os.path.getsize(path) / 1048576:,.1f} MB)", flush=True)
-        for number, index, v, named in records(path, bad, file_re, broken):
-            if index is not layout:
-                layout, xff_key = index, next(
-                    (k for k in index if "forwarded-for" in k or "true-client-ip" in k), None)
-                p_date, p_time, p_ip, p_xff, p_uri, p_query, p_method, p_status, p_sub, p_taken, p_agent = (
-                    index.get(k, -1) for k in ("date", "time", "c-ip", xff_key, "cs-uri-stem", "cs-uri-query",
-                                               "cs-method", "sc-status", "sc-substatus", "time-taken",
-                                               "cs(user-agent)"))
-            stamp = times(v[p_date], v[p_time]) if p_date >= 0 and p_time >= 0 else None
-            if not stamp:
-                bad[path] += 1
-                if named:
-                    broken.append((number, named))
-                continue
-            utc, riyadh = stamp
-            count += 1
-            if first is None or riyadh < first:
-                first = riyadh
-            if last is None or riyadh > last:
-                last = riyadh
-            has_xff = has_xff or p_xff >= 0
-            ip = v[p_ip] if p_ip >= 0 else "-"
-            ips[ip] += 1
-            in_time = not ((a.start and riyadh < a.start) or (end and riyadh > end))
-            if not in_time and not named:
-                continue
-            xff = v[p_xff] if p_xff >= 0 else "-"
-            uri = v[p_uri] if p_uri >= 0 else "-"
-            query = v[p_query] if p_query >= 0 else "-"
-            method = v[p_method].upper() if p_method >= 0 else "-"
-            status = v[p_status] if p_status >= 0 else "-"
-            agent = v[p_agent] if p_agent >= 0 else "-"
-            why = reasons_for(uri, query, method, agent, status)
-            matched = searching and in_time
-            if matched and ip_re:
-                found = {x.lower() for x in ip_re.findall(ip + " " + xff)}
-                matched = bool(found)
-            if matched and uri_terms:
-                url = (uri + "?" + query).lower()
-                matched = any(u in url for u in uri_terms)
-            if not (matched or why or named or method == "POST"):
-                continue
-            row = dict(zip(COLUMNS, [riyadh, utc, name, number, ip, xff, method, uri, query, status,
-                                     v[p_sub] if p_sub >= 0 else "-",
-                                     v[p_taken] if p_taken >= 0 else "-", agent, "; ".join(why)]))
+        name, real = os.path.relpath(path, a.folder), real_ip_columns(path)
+        ip_notes.append((name, real))
+        print(f"[*] {name} ({os.path.getsize(path) / 1048576:,.1f} MB) - real IP column: "
+              + (", ".join(real) or "NOT LOGGED"), flush=True)
+        jobs += [(path, name, *b, real, cfg) for b in blocks(path)]
+    total_bytes, read, shown = sum(j[3] - j[2] for j in jobs) or 1, 0, 0
+    counts, offsets, filled = Counter(), Counter(), set()
+    for job, (n_lines, count, n_bad, pairs, kept, broken) in zip(jobs, run(jobs, total_bytes)):
+        path, name, offset = job[0], job[1], offsets[job[0]]
+        for row, matched, post, why, named, found in kept:
+            row[3] += offset
+            row = dict(zip(COLUMNS, row))
             if named:
                 add_file_row(row, named)
-            if not in_time:
-                continue
             if matched:
                 matches.append(row)
-                if ip_re:
-                    hits.update(found)
-            if method == "POST":
+                hits.update(found or ())
+            if post:
                 posts.append(row)
             if why:
                 suspicious.append(row)
         for number, line in broken:
             row = dict.fromkeys(COLUMNS, "-")
-            row.update(file=name, line=number, reasons="line could not be split into columns")
+            row.update(file=name, line=number + offset, reasons="line could not be split into columns")
             add_file_row(row, line)
+        for (ip, xff), (n, n_post, low, high, _) in pairs.items():
+            forwarded = ips_in(xff)
+            if forwarded:
+                filled.add(name)
+            first, last = min(first or low, low), max(last or high, high)
+            for key in [(ip, "client_ip")] + [(x, "real IP header") for x in forwarded]:
+                old = seen.get(key)
+                seen[key] = ([old[0] + n, old[1] + n_post, min(old[2], low), max(old[3], high)]
+                             if old else [n, n_post, low, high])
+        offsets[path] += n_lines
+        counts[name] += count
         total += count
-        per_file.append((name, count))
-        if not has_xff:
-            no_xff.append(name)
-        print(f"[+] {name}: {count:,} requests")
-
+        if n_bad:
+            bad[path] += n_bad
+        read += job[3] - job[2]
+        if read * 100 // total_bytes >= shown + 10:
+            shown = read * 100 // total_bytes
+            print(f"    ... {shown}%", flush=True)
+    per_file = [(name, counts[name]) for name, _ in ip_notes]
+    ip_table = [[ip, where, "internal" if internal(ip) else "public", *v]
+                for (ip, where), v in sorted(seen.items(), key=lambda x: (x[0][1] == "client_ip", -x[1][0]))]
     for rows in (matches, suspicious, posts):
         rows.sort(key=lambda x: x["utc_time"])
-    searched = bool(a.ip or a.uri or a.start or a.end)
+    searched = searching
     summary = [("Folder", a.folder), ("Searched IP", ", ".join(a.ip) or "-"),
                ("Searched URL text", ", ".join(a.uri) or "-"),
                ("From / To (Riyadh)", f"{a.start or '-'} / {a.end or '-'}"),
@@ -366,10 +483,14 @@ def main():
     summary += [("Requests in " + n, c) for n, c in per_file]
     summary += [("Reason: " + r, c) for r, c in
                 Counter(x for s in suspicious for x in s["reasons"].split("; ")).most_common()]
-    summary += [("Top client IP: " + i, c) for i, c in ips.most_common(10)]
-    if no_xff:
-        summary.append(("Note", f"{len(no_xff)} log(s) have no X-Forwarded-For column. If the top IPs "
-                                "belong to the F5, search by URL and time instead of IP."))
+    for name, real in ip_notes:
+        summary.append(("Real IP column in " + name, "NOT LOGGED" if not real else
+                        ", ".join(real) + ("" if name in filled else " (exists but has no IPs)")))
+    for label, where in (("Top real IP: ", "real IP header"), ("Top client IP: ", "client_ip")):
+        summary += [(label + r[0], r[3]) for r in ip_table if r[1] == where][:10]
+    if len(filled) < len(ip_notes):
+        summary.append(("Note", "Where the real IP is not logged, client_ip may be the F5. Search by URL "
+                                "and time instead, or take the real IP from the WAF log."))
     for name, rows in (("Matches", matches), ("Suspicious", suspicious), ("POST", posts)):
         if len(rows) > MAX_ROWS:
             summary.append(("WARNING", f"{name} is cut at {MAX_ROWS:,} rows. Narrow the time range."))
@@ -382,7 +503,9 @@ def main():
     write_xlsx(out, [("Summary", ["Item", "Value"], summary, [48, 80])] + [
         (name, COLUMNS, table(rows), WIDTHS)
         for name, rows in (("Matches", matches), ("Suspicious", suspicious), ("POST", posts))]
-        + [("File", COLUMNS + ["raw_line", "found"], file_table, WIDTHS + [80, 24])])
+        + [("File", COLUMNS + ["raw_line", "found"], file_table, WIDTHS + [80, 24]),
+           ("IPs", ["ip", "seen_in", "type", "requests", "post_requests", "first_riyadh", "last_riyadh"],
+            ip_table[:MAX_ROWS], [40, 16, 10, 12, 14, 20, 20])])
     print()
     for item, value in summary:
         print(f"{item}: {value}")
@@ -390,6 +513,7 @@ def main():
 
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()
     try:
         main()
     finally:
