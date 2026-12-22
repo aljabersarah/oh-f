@@ -5,22 +5,25 @@ iis_hunt.py - search collected IIS (W3C) logs. Read-only, no extra packages.
 Finds IIS logs by content, so randomly named Trellix HX files work too.
 
 Easiest: put this file in the folder with the logs and double-click it.
-It asks for an IP and a URL, then writes one Excel file in the same folder.
+It asks for IPs and a URL. Separate several IPs with a space or comma, or put them
+in ips.txt (one per line) in the same folder. Then it writes one Excel file in the same folder.
 
 Or from a command line:
-  python iis_hunt.py "C:\\IR\\IIS" --ip 203.0.113.10
+  python iis_hunt.py "C:\\IR\\IIS" --ip 203.0.113.10 --ip 203.0.113.20
   python iis_hunt.py "C:\\IR\\IIS" --uri /contact --from "2026-12-22 15:00" --to "2026-12-22 17:00"
 
 --from / --to are Riyadh time. IIS W3C logs are assumed to be in UTC.
 """
 import argparse
 import glob
+import ipaddress
 import os
 import re
 import sys
 import zipfile
 from collections import Counter
 from datetime import datetime, timedelta
+from functools import lru_cache
 from xml.sax.saxutils import escape
 
 RIYADH = timedelta(hours=3)
@@ -32,6 +35,8 @@ TOOLS = re.compile(
 ATTACK = re.compile(
     r"\.\./|\.\.\\|%2e%2e|%252e|cmd\.exe|powershell|whoami|xp_cmdshell|union[+% ]|"
     r"/etc/passwd|web\.config|_probe|cyberstrike", re.I)
+# Looked for anywhere in the line (URL, query, referer, cookie...), "_" also as %5F.
+FILE_TERMS = ["r4_probe", "cyberstrike"]
 COLUMNS = ["riyadh_time", "utc_time", "file", "line", "client_ip", "xff", "method",
            "uri", "query", "status", "substatus", "time_ms", "user_agent", "reasons"]
 
@@ -53,37 +58,87 @@ def is_iis_log(path):
     return False
 
 
-def records(path, bad):
-    fields = []
+def records(path, bad, file_re, broken):
+    """Yield (line number, column positions, values, line if it names our file). Shows progress on big files."""
+    index, width, done, size = {}, 0, 0, os.path.getsize(path) or 1
     with open(path, encoding=encoding_of(path), errors="replace") as f:
         for number, line in enumerate(f, 1):
+            done += len(line)
+            if not number % 500000:
+                print(f"    ... {number:,} lines, about {min(99, done * 100 // size)}%", flush=True)
             line = line.rstrip("\r\n")
-            if line.startswith("#Fields:"):
-                fields = line[8:].split()
-            elif line and not line.startswith("#"):
+            if line.startswith("#"):
+                if line.startswith("#Fields:"):
+                    names = line[8:].split()
+                    index, width = {k.lower(): n for n, k in enumerate(names)}, len(names)
+            elif line:
+                named = line if file_re.search(line) else None
                 values = line.split(" ")
-                if not fields or len(values) != len(fields):
+                if not width or len(values) != width:
                     bad[path] += 1
+                    if named:
+                        broken.append((number, line))
                     continue
-                yield number, {k.lower(): v for k, v in zip(fields, values)}
+                yield number, index, values, named
+
+
+# The same times, URLs and browsers repeat a lot, so each is worked out once.
+@lru_cache(maxsize=4096)
+def times(date, clock):
+    try:
+        utc = datetime.strptime(date + " " + clock, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+    return utc, utc + RIYADH
+
+
+@lru_cache(maxsize=100000)
+def url_flags(uri):
+    executable = bool(EXEC_EXT.search(uri))
+    return (executable, executable and bool(DROP_DIR.search(uri)),
+            uri.lower().startswith("/sitecore/"))
+
+
+@lru_cache(maxsize=100000)
+def is_tool(agent):
+    return bool(TOOLS.search(agent))
+
+
+@lru_cache(maxsize=100000)
+def is_attack(url):
+    return bool(ATTACK.search(url))
 
 
 def reasons_for(uri, query, method, agent, status):
     out = []
-    executable = EXEC_EXT.search(uri)
-    if executable and DROP_DIR.search(uri):
+    executable, dropped, sitecore = url_flags(uri)
+    if dropped:
         out.append("executable in upload/static folder")
-    if executable and method == "POST" and not uri.lower().startswith("/sitecore/"):
+    if executable and method == "POST" and not sitecore:
         out.append("POST to executable")
     if method in ("PUT", "DELETE", "MOVE", "COPY", "PROPFIND"):
         out.append("unusual method " + method)
-    if TOOLS.search(agent):
+    if is_tool(agent):
         out.append("tool user-agent")
-    if ATTACK.search(uri + "?" + query):
+    if is_attack(uri + "?" + query):
         out.append("attack pattern in URL")
     if out and status.startswith("2"):
         out.append("RETURNED " + status)
     return out
+
+
+def read_ip_file(folder):
+    path = os.path.join(folder, "ips.txt")
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding=encoding_of(path), errors="replace") as f:
+        found = split_ips(" ".join(line.split("#")[0] for line in f))
+    print(f"[+] ips.txt: {len(found)} IP(s)")
+    return found
+
+
+def split_ips(text):
+    return [x for x in re.split(r"[\s,;\u060c]+", text) if x]
 
 
 BAD_XML = re.compile("[^\\t\\n\\r\\x20-\\ud7ff\\ue000-\\ufffd]")
@@ -107,7 +162,7 @@ def write_xlsx(path, sheets):
     ct = "application/vnd.openxmlformats-officedocument.spreadsheetml."
     head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     ids = range(1, len(sheets) + 1)
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
         z.writestr("[Content_Types].xml", head + f'<Types xmlns="{pkg}/content-types">'
                    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
                    '<Default Extension="xml" ContentType="application/xml"/>'
@@ -178,19 +233,26 @@ def main():
         sys.stdout.reconfigure(errors="replace")
     p = argparse.ArgumentParser(description="Search collected IIS logs")
     p.add_argument("folder", nargs="?", help="default: this folder, then Documents\\IIS")
-    p.add_argument("--ip", action="append", default=[], help="source IP, repeatable")
+    p.add_argument("--ip", action="append", default=[], help="source IP(s), repeatable or comma separated")
     p.add_argument("--uri", action="append", default=[], help="text in the URL, repeatable")
     p.add_argument("--from", dest="start", type=local_time, help="Riyadh time")
     p.add_argument("--to", dest="end", type=local_time, help="Riyadh time")
+    p.add_argument("--file", action="append", default=[], help="extra file name to look for, repeatable")
     p.add_argument("--out", help="Excel file to write")
     a = p.parse_args()
     if len(sys.argv) == 1:
-        a.ip = input("Source IP (Enter to skip): ").replace(",", " ").split()
+        a.ip = [input("Source IPs, separated by space or comma (Enter to skip): ")]
         a.uri = input("Text in the URL (Enter to skip): ").split()
     a.folder = a.folder or default_folder()
 
     if not os.path.isdir(a.folder):
         sys.exit(f"[!] Folder not found: {a.folder}")
+    a.ip = list(dict.fromkeys(split_ips(" ".join(a.ip)) + read_ip_file(a.folder)))
+    for value in a.ip:
+        try:
+            ipaddress.ip_address(value)
+        except ValueError:
+            sys.exit(f"[!] Not a valid IP: {value}")
     out = os.path.abspath(a.out or os.path.join(
         a.folder, f"iis_results_{datetime.now():%Y%m%d_%H%M%S}.xlsx"))
     logs = []
@@ -203,42 +265,85 @@ def main():
     bad, ips, no_xff = Counter(), Counter(), []
     matches, suspicious, posts, per_file = [], [], [], []
     total, first, last = 0, None, None
-    ip_res = [re.compile(r"(?<![\d.])" + re.escape(i) + r"(?![\d.])") for i in a.ip]
+    ip_re = re.compile(r"(?<![\w.:])(" + "|".join(
+        re.escape(i) for i in sorted(a.ip, key=len, reverse=True)) + r")(?![\w.]|:[0-9a-f]*:)", re.I) if a.ip else None
+    hits, uri_terms = Counter(), [u.lower() for u in a.uri]
+    end = a.end + timedelta(seconds=59) if a.end else None
+    searching = bool(a.ip or a.uri or a.start or a.end)
+
+    terms = list(dict.fromkeys(FILE_TERMS + a.file))
+    file_re = re.compile("|".join(re.escape(t).replace("_", "(?:_|%5f)") for t in terms), re.I)
+    file_rows = []
+
+    def add_file_row(row, line):
+        found = ", ".join(sorted({x.lower() for x in file_re.findall(line)}))
+        file_rows.append((str(row["utc_time"]), [row[c] for c in COLUMNS] + [line, found]))
 
     for path in sorted(logs):
-        name, count, has_xff = os.path.relpath(path, a.folder), 0, False
-        for number, r in records(path, bad):
-            try:
-                utc = datetime.strptime(r["date"] + " " + r["time"], "%Y-%m-%d %H:%M:%S")
-            except (KeyError, ValueError):
+        broken = []
+        name, count, has_xff, layout = os.path.relpath(path, a.folder), 0, False, None
+        print(f"[*] Reading {name} ({os.path.getsize(path) / 1048576:,.1f} MB)", flush=True)
+        for number, index, v, named in records(path, bad, file_re, broken):
+            if index is not layout:
+                layout, xff_key = index, next(
+                    (k for k in index if "forwarded-for" in k or "true-client-ip" in k), None)
+                p_date, p_time, p_ip, p_xff, p_uri, p_query, p_method, p_status, p_sub, p_taken, p_agent = (
+                    index.get(k, -1) for k in ("date", "time", "c-ip", xff_key, "cs-uri-stem", "cs-uri-query",
+                                               "cs-method", "sc-status", "sc-substatus", "time-taken",
+                                               "cs(user-agent)"))
+            stamp = times(v[p_date], v[p_time]) if p_date >= 0 and p_time >= 0 else None
+            if not stamp:
                 bad[path] += 1
+                if named:
+                    broken.append((number, named))
                 continue
+            utc, riyadh = stamp
             count += 1
-            riyadh = utc + RIYADH
-            first = min(first or riyadh, riyadh)
-            last = max(last or riyadh, riyadh)
-            xff_key = next((k for k in r if "forwarded-for" in k or "true-client-ip" in k), None)
-            has_xff = has_xff or bool(xff_key)
-            xff = r.get(xff_key, "-") if xff_key else "-"
-            ip = r.get("c-ip", "-")
+            if first is None or riyadh < first:
+                first = riyadh
+            if last is None or riyadh > last:
+                last = riyadh
+            has_xff = has_xff or p_xff >= 0
+            ip = v[p_ip] if p_ip >= 0 else "-"
             ips[ip] += 1
-            if (a.start and riyadh < a.start) or (a.end and riyadh > a.end + timedelta(seconds=59)):
+            in_time = not ((a.start and riyadh < a.start) or (end and riyadh > end))
+            if not in_time and not named:
                 continue
-            uri, query = r.get("cs-uri-stem", "-"), r.get("cs-uri-query", "-")
-            method, status = r.get("cs-method", "-").upper(), r.get("sc-status", "-")
-            agent = r.get("cs(user-agent)", "-")
+            xff = v[p_xff] if p_xff >= 0 else "-"
+            uri = v[p_uri] if p_uri >= 0 else "-"
+            query = v[p_query] if p_query >= 0 else "-"
+            method = v[p_method].upper() if p_method >= 0 else "-"
+            status = v[p_status] if p_status >= 0 else "-"
+            agent = v[p_agent] if p_agent >= 0 else "-"
             why = reasons_for(uri, query, method, agent, status)
-            row = dict(zip(COLUMNS, [riyadh, utc, name, number, ip, xff, method, uri, query,
-                                     status, r.get("sc-substatus", "-"),
-                                     r.get("time-taken", "-"), agent, "; ".join(why)]))
-            ip_ok = not ip_res or any(x.search(ip) or x.search(xff) for x in ip_res)
-            uri_ok = not a.uri or any(u.lower() in (uri + "?" + query).lower() for u in a.uri)
-            if (a.ip or a.uri or a.start or a.end) and ip_ok and uri_ok:
+            matched = searching and in_time
+            if matched and ip_re:
+                found = {x.lower() for x in ip_re.findall(ip + " " + xff)}
+                matched = bool(found)
+            if matched and uri_terms:
+                url = (uri + "?" + query).lower()
+                matched = any(u in url for u in uri_terms)
+            if not (matched or why or named or method == "POST"):
+                continue
+            row = dict(zip(COLUMNS, [riyadh, utc, name, number, ip, xff, method, uri, query, status,
+                                     v[p_sub] if p_sub >= 0 else "-",
+                                     v[p_taken] if p_taken >= 0 else "-", agent, "; ".join(why)]))
+            if named:
+                add_file_row(row, named)
+            if not in_time:
+                continue
+            if matched:
                 matches.append(row)
+                if ip_re:
+                    hits.update(found)
             if method == "POST":
                 posts.append(row)
             if why:
                 suspicious.append(row)
+        for number, line in broken:
+            row = dict.fromkeys(COLUMNS, "-")
+            row.update(file=name, line=number, reasons="line could not be split into columns")
+            add_file_row(row, line)
         total += count
         per_file.append((name, count))
         if not has_xff:
@@ -254,8 +359,10 @@ def main():
                ("Total requests", total), ("First request (Riyadh)", first or "-"),
                ("Last request (Riyadh)", last or "-"),
                ("Matches", len(matches) if searched else "no search given"),
+               ("File name hits (" + ", ".join(terms) + ")", len(file_rows)),
                ("Suspicious (review, not proof)", len(suspicious)), ("POST requests", len(posts)),
                ("Unreadable lines skipped", sum(bad.values()))]
+    summary += [("Matches for IP " + i, hits[i.lower()]) for i in a.ip]
     summary += [("Requests in " + n, c) for n, c in per_file]
     summary += [("Reason: " + r, c) for r, c in
                 Counter(x for s in suspicious for x in s["reasons"].split("; ")).most_common()]
@@ -266,9 +373,16 @@ def main():
     for name, rows in (("Matches", matches), ("Suspicious", suspicious), ("POST", posts)):
         if len(rows) > MAX_ROWS:
             summary.append(("WARNING", f"{name} is cut at {MAX_ROWS:,} rows. Narrow the time range."))
+    file_rows.sort(key=lambda x: x[0])
+    file_table = [[int(v) if c in ("line", "status", "substatus", "time_ms") and str(v).isdigit() else v
+                   for c, v in zip(COLUMNS + ["raw_line", "found"], r)] for _, r in file_rows]
+    if not file_rows:
+        file_table = [["Not found. IIS does not log uploaded file names, so this does not mean the upload failed."]]
+    print("[*] Writing Excel ...", flush=True)
     write_xlsx(out, [("Summary", ["Item", "Value"], summary, [48, 80])] + [
         (name, COLUMNS, table(rows), WIDTHS)
-        for name, rows in (("Matches", matches), ("Suspicious", suspicious), ("POST", posts))])
+        for name, rows in (("Matches", matches), ("Suspicious", suspicious), ("POST", posts))]
+        + [("File", COLUMNS + ["raw_line", "found"], file_table, WIDTHS + [80, 24])])
     print()
     for item, value in summary:
         print(f"{item}: {value}")
