@@ -3,4 +3,5 @@
 (?i)^C:\\Program Files\\ControlCase\\php\\php\.exe$
 
 
-(?i)((?<!st)artex|(?<!st)artx|webhook\.site)
+(?i)(\bartex|\bartx|webhook\.site)
+
