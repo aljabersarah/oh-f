@@ -1,0 +1,4 @@
+(?i)^"?([a-z]:\\windows\\system32\\)?cmd(\.exe)?"?\s+/s\s+/c\s+"tasklist\s+/V\s+/FI\s+"PID eq \d+"\s+/FO\s+LIST"\s*$
+
+
+(?i)^C:\\Program Files\\ControlCase\\php\\php\.exe$
