@@ -1,4 +1,3 @@
-(?i)^"?([a-z]:\\windows\\system32\\)?cmd(\.exe)?"?\s+/s\s+/c\s+"tasklist\s+/V\s+/FI\s+"PID eq \d+"\s+/FO\s+LIST"\s*$
-
+(?i)^"?([a-z]:\\windows\\system32\\)?cmd(\.exe)?"?\s+/s\s+/c\s+"(tasklist\s+/V\s+/FI\s+"PID eq \d+"\s+/FO\s+LIST|ipconfig|schtasks\s+/Delete\s+/TN\s+"cdd_Task_Domain_\d+_\d+"\s+/F\s+2>&1)"\s*$
 
 (?i)^C:\\Program Files\\ControlCase\\php\\php\.exe$
