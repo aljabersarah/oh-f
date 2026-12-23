@@ -5,3 +5,6 @@
 
 (?i)(\bartex|\bartx|webhook\.site)
 
+=IF(ISNUMBER(SEARCH(D2,G2)),"same app","OTHER")
+
+=IF(ISNUMBER(SEARCH("--inspect-port=0",F2)),"inspect-port=0",IF(ISNUMBER(SEARCH("--inspect",F2)),"inspect",IF(ISNUMBER(SEARCH("--remote-debugging",F2)),"remote-debug",IF(ISNUMBER(SEARCH("--headless",F2)),"headless",IF(ISNUMBER(SEARCH("sandbox",F2)),"sandbox","none/other")))))
