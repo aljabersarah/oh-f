@@ -1,10 +1,3 @@
-(?i)^"?([a-z]:\\windows\\system32\\)?cmd(\.exe)?"?\s+/s\s+/c\s+"(tasklist\s+/V\s+/FI\s+"PID eq \d+"\s+/FO\s+LIST|ipconfig|schtasks\s+/Delete\s+/TN\s+"cdd_Task_Domain_\d+_\d+"\s+/F\s+2>&1)"\s*$
 
-(?i)^C:\\Program Files\\ControlCase\\php\\php\.exe$
-
-
-(?i)(\bartex|\bartx|webhook\.site)
-
-=IF(ISNUMBER(SEARCH(D2,G2)),"same app","OTHER")
-
-=IF(ISNUMBER(SEARCH("--inspect-port=0",F2)),"inspect-port=0",IF(ISNUMBER(SEARCH("--inspect",F2)),"inspect",IF(ISNUMBER(SEARCH("--remote-debugging",F2)),"remote-debug",IF(ISNUMBER(SEARCH("--headless",F2)),"headless",IF(ISNUMBER(SEARCH("sandbox",F2)),"sandbox","none/other")))))
+index=alinma_net_f5
+| table _time support_id action src_ip dest_ip policy_name uri attack_type violations sig_names resp_code _raw
